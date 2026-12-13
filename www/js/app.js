@@ -268,7 +268,7 @@ function aiError(e) {
   const code = e && e.code;
   if (code === 'not_configured') return 'AI is not set up yet. Tap “AI settings” at the top to choose one.';
   if (code === 'not_granted') return 'The AI server did not accept this app. Check the app token in AI settings.';
-  if (code === 'bad_key') return 'The AI key was not accepted. Check it in AI settings.';
+  if (code === 'bad_key') return 'The API key was not accepted. Copy it again from the key page (tap Show to check it), then tap Test the AI.';
   if (code === 'offline') return (e.message || 'Could not reach the AI.') + ' Check the internet or Wi-Fi, and that the laptop or server is on.';
   if (code === 'rate_limited') return 'Too many requests right now. Please wait a minute and try again.';
   if (code === 'bad_reply') return 'The AI gave an unclear answer. Please try again with a clearer photo.';
@@ -527,7 +527,9 @@ $('#micbtn').addEventListener('click', () => {
 const MODE_FIELDS = {auto: [], none: [], server: ['f-server'], openai: ['f-base', 'f-model', 'f-key'], gemini: ['f-key', 'f-model'], anthropic: ['f-key', 'f-model']};
 const MODEL_HINT = {openai: 'e.g. gemma3:4b or qwen2.5vl:7b (must read images)', gemini: 'gemini-flash-latest', anthropic: 'claude-sonnet-5-5'};
 function aiStatusText() {
-  const m = Platform.aiMode, srv = Platform.sameOriginServer;
+  const m = Platform.aiMode, srv = Platform.sameOriginServer, c = Platform.aiSettings;
+  if (m === 'none' && (c.mode === 'gemini' || c.mode === 'anthropic')) return {bad: true, t: 'Paste your API key below, then tap Test the AI.'};
+  if (m === 'none' && c.mode === 'server') return {bad: true, t: 'Enter the server address below, then tap Test the AI.'};
   if (m === 'none') return {bad: true, t: 'AI is off. Scanning, prescriptions and Ask need an AI.'};
   if (m === 'server') return {bad: false, t: 'Using a Dawai Dost server' + (Platform.aiSettings.serverUrl ? ' at ' + Platform.aiSettings.serverUrl : (srv ? ' on this computer (' + srv.provider + ', ' + srv.model + ')' : '')) + '.'};
   if (m === 'openai') return {bad: false, t: 'Using AI at ' + (Platform.aiSettings.baseUrl || 'http://localhost:11434/v1') + '.'};
@@ -536,11 +538,21 @@ function aiStatusText() {
 function showModeFields() {
   const mode = ($('input[name=aimode]:checked') || {}).value || 'auto';
   for (const id of ['f-server', 'f-base', 'f-key', 'f-model']) $('#' + id).hidden = !MODE_FIELDS[mode].includes(id);
+  $('#keyhelp-gemini').hidden = mode !== 'gemini';
+  $('#keyhelp-anthropic').hidden = mode !== 'anthropic';
   $('#aimodel').placeholder = MODEL_HINT[mode] || '';
 }
+// In the phone/laptop app there is no "server this page came from", so Automatic means nothing there.
+if (Platform.native || /Electron/i.test(navigator.userAgent)) $('#mode-auto').hidden = true;
+for (const b of $$('.reveal')) b.addEventListener('click', () => {
+  const inp = document.getElementById(b.dataset.for), show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', String(show));
+});
 function fillAISettings() {
   const c = Platform.aiSettings;
-  for (const r of $$('input[name=aimode]')) r.checked = r.value === (c.mode || 'auto');
+  let mode = c.mode || 'auto';
+  if (mode === 'auto' && $('#mode-auto').hidden) mode = Platform.aiMode === 'server' ? 'server' : 'gemini'; // suggest the free option
+  for (const r of $$('input[name=aimode]')) r.checked = r.value === mode;
   $('#aiserver').value = c.serverUrl || ''; $('#aitoken').value = c.token || '';
   $('#aibase').value = c.baseUrl || ''; $('#aikey').value = c.apiKey || ''; $('#aimodel').value = c.model || '';
   showModeFields();
@@ -561,7 +573,8 @@ $('#aitest').addEventListener('click', async (ev) => {
   await saveAI();
   $('#aistatus').textContent = 'Testing…'; $('#aistatus').classList.remove('bad');
   try { const t = await Platform.testAI(); $('#aistatus').textContent = 'The AI answered: “' + t + '”. It works.'; say('The AI is working.'); }
-  catch (e) { $('#aistatus').textContent = aiError(e) + (e && e.message ? ' (' + e.message.slice(0, 160) + ')' : ''); $('#aistatus').classList.add('bad'); say('The AI did not answer.'); }
+  catch (e) { const known = e && ['not_configured', 'not_granted', 'bad_key', 'offline', 'rate_limited'].includes(e.code);
+    $('#aistatus').textContent = aiError(e) + (!known && e && e.message ? ' (' + e.message.slice(0, 160) + ')' : ''); $('#aistatus').classList.add('bad'); say('The AI did not answer.'); }
   b.disabled = false;
 });
 

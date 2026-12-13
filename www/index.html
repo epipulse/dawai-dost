@@ -33,26 +33,32 @@
   <p class="sub">Scanning a strip, reading a prescription and “Ask” need an AI. Choose where it runs. Your medicine lists always stay on this device.</p>
   <p class="aistatus" id="aistatus">Checking…</p>
   <div class="mode" role="radiogroup" aria-label="Where the AI runs">
-    <label><input type="radio" name="aimode" value="auto"><span><b>Automatic</b><span>Use the Dawai Dost server this page came from, if there is one.</span></span></label>
-    <label><input type="radio" name="aimode" value="server"><span><b>Dawai Dost server</b><span>A laptop at home running Dawai Dost (with Ollama or LM Studio), or a server you put online.</span></span></label>
-    <label><input type="radio" name="aimode" value="openai"><span><b>Local AI directly (Ollama, LM Studio, llama.cpp)</b><span>Any OpenAI-compatible address. Also works with OpenRouter or Groq.</span></span></label>
-    <label><input type="radio" name="aimode" value="gemini"><span><b>Google Gemini key</b><span>Free key from aistudio.google.com. Photos go to Google.</span></span></label>
-    <label><input type="radio" name="aimode" value="anthropic"><span><b>Claude (Anthropic) key</b><span>Paid key from console.anthropic.com. Photos go to Anthropic.</span></span></label>
+    <label id="mode-auto"><input type="radio" name="aimode" value="auto"><span><b>Automatic</b><span>Use the Dawai Dost server this page came from, if there is one.</span></span></label>
+    <label><input type="radio" name="aimode" value="gemini"><span><b>My own Google Gemini key (free, recommended)</b><span>Get a free key in 2 minutes with any Google account. No card, no bill. Photos go to Google.</span></span></label>
+    <label><input type="radio" name="aimode" value="server"><span><b>Dawai Dost server (address + token)</b><span>Someone gave you a server address and a token, for example a family laptop or an online server.</span></span></label>
     <label><input type="radio" name="aimode" value="none"><span><b>No AI</b><span>Everything else still works: people, medicines, reminders, log, voice.</span></span></label>
+    <label><input type="radio" name="aimode" value="openai"><span><b>Local AI directly (Ollama, LM Studio, llama.cpp)</b><span>Advanced. Any OpenAI-compatible address. Also works with OpenRouter or Groq.</span></span></label>
+    <label><input type="radio" name="aimode" value="anthropic"><span><b>Claude (Anthropic) key</b><span>Advanced. Paid key from console.anthropic.com. Photos go to Anthropic.</span></span></label>
   </div>
   <div id="f-server" class="sep" hidden>
     <label class="sub" for="aiserver">Server address</label>
     <input type="url" id="aiserver" placeholder="http://192.168.1.5:8787" autocapitalize="off" autocorrect="off">
-    <label class="sub" for="aitoken">App token (the APP_TOKEN set on the server)</label>
-    <input type="password" id="aitoken" autocomplete="off">
+    <label class="sub" for="aitoken">App token (the person who runs the server gives you this)</label>
+    <div class="secret"><input type="password" id="aitoken" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn ghost small reveal" type="button" data-for="aitoken" aria-pressed="false">Show</button></div>
   </div>
   <div id="f-base" class="sep" hidden>
     <label class="sub" for="aibase">Address</label>
     <input type="url" id="aibase" placeholder="http://localhost:11434/v1" autocapitalize="off" autocorrect="off">
   </div>
   <div id="f-key" class="sep" hidden>
-    <label class="sub" for="aikey">API key</label>
-    <input type="password" id="aikey" autocomplete="off">
+    <ol class="keyhelp note" id="keyhelp-gemini" hidden>
+      <li>Tap <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><b>Get a free Gemini key</b></a> and sign in with a Google account.</li>
+      <li>Tap <b>Create API key</b>, then <b>Copy</b>.</li>
+      <li>Come back here, paste it in the box below, and tap <b>Test the AI</b>.</li>
+    </ol>
+    <p class="keyhelp note" id="keyhelp-anthropic" hidden>Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. This one is paid.</p>
+    <label class="sub" for="aikey">API key (saved only on this device)</label>
+    <div class="secret"><input type="password" id="aikey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn ghost small reveal" type="button" data-for="aikey" aria-pressed="false">Show</button></div>
   </div>
   <div id="f-model" class="sep" hidden>
     <label class="sub" for="aimodel">Model (leave empty for the default)</label>

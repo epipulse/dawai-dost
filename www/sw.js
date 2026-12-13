@@ -1,5 +1,5 @@
 /* Offline cache so the installed laptop app opens without internet. AI calls are never cached. */
-const CACHE = 'dawai-dost-v1';
+const CACHE = 'dawai-dost-v2';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/platform.js', 'js/ai-providers.js', 'manifest.webmanifest',
   'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'vendor/mukta/mukta.css', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });

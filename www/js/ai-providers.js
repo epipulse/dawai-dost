@@ -22,7 +22,9 @@
     try { t = await res.text(); } catch (e) { /* ignore */ }
     const err = new Error('AI request failed (' + res.status + '): ' + t.slice(0, 300));
     err.status = res.status;
-    err.code = res.status === 429 ? 'rate_limited' : (res.status === 401 || res.status === 403) ? 'bad_key' : 'ai_error';
+    // Gemini answers a wrong key with 400 "API key not valid" (API_KEY_INVALID), not 401.
+    const keyProblem = res.status === 401 || res.status === 403 || /API[_ ]key[_ ](not valid|invalid|expired)|API_KEY_INVALID|invalid x-api-key/i.test(t);
+    err.code = res.status === 429 ? 'rate_limited' : keyProblem ? 'bad_key' : 'ai_error';
     return err;
   }
 

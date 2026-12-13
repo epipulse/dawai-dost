@@ -175,6 +175,9 @@
   }
 
   function effectiveMode() {
+    // A key-based choice without a key (or a server choice without an address, in the app) is not usable yet.
+    if ((aiCfg.mode === 'gemini' || aiCfg.mode === 'anthropic') && !aiCfg.apiKey) return 'none';
+    if (aiCfg.mode === 'server' && !aiCfg.serverUrl && !sameOriginServer) return 'none';
     if (aiCfg.mode && aiCfg.mode !== 'auto') return aiCfg.mode;
     return sameOriginServer ? 'server' : 'none';
   }
