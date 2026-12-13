@@ -18,6 +18,7 @@
   } catch (e) { /* storage blocked */ }
 
   const ms = (v) => v == null ? 0 : (typeof v.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : Date.parse(v) || 0);
+  const T = window.T || ((s) => s);
   const err = (msg, code) => Object.assign(new Error(msg), {code});
 
   /* ---------------- Firebase backend ---------------- */
@@ -45,9 +46,11 @@
       async init() {
         if (ready) return ready;
         ready = (async () => {
-          if (!window.firebase) throw err('Firebase files are missing from this build.', 'not_configured');
+          if (!window.firebase) throw err(T('Firebase files are missing from this build.'), 'not_configured');
           app = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(cfg);
           auth = window.firebase.auth(); db = window.firebase.firestore();
+          // Coming back from the redirect fallback below: finish that sign-in (errors are shown on the next try).
+          try { await auth.getRedirectResult(); } catch (e) { console.warn('redirect sign-in', e && e.code); }
           await new Promise((ok) => { const un = auth.onAuthStateChanged(() => { un(); ok(); }); });
         })();
         return ready;
@@ -58,7 +61,14 @@
         async googleIdToken(idToken) { const r = await auth.signInWithCredential(window.firebase.auth.GoogleAuthProvider.credential(idToken)); return userOf(r.user); },
         async googlePopup() {
           const p = new window.firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'});
-          const r = await auth.signInWithPopup(p);
+          let r;
+          try { r = await auth.signInWithPopup(p); } catch (e) {
+            // Popup blocked (some phones, strict browsers): fall back to a full-page redirect. The page reloads and
+            // init() above completes the sign-in. Popup stays the first choice because redirect sign-in can fail when
+            // the browser partitions storage between github.io and firebaseapp.com.
+            if (e && /popup-blocked|operation-not-supported/.test(e.code || '')) { await auth.signInWithRedirect(p); return new Promise(() => {}); }
+            throw e;
+          }
           return {user: userOf(r.user), idToken: r.credential && r.credential.idToken};
         },
         async signOut() { await auth.signOut(); },
@@ -102,7 +112,7 @@
       return out;
     }
     const test = (v, op, x) => op === '==' ? v === x : op === '<' ? v < x : op === '>' ? v > x : op === 'array-contains' ? (v || []).includes(x) : false;
-    const need = () => { if (!me) throw err('Not signed in', 'not_signed_in'); };
+    const need = () => { if (!me) throw err(T('Not signed in'), 'not_signed_in'); };
     return {
       name: 'mock',
       async init() {},
@@ -112,7 +122,7 @@
         async googleIdToken(token) { return this.mockSignIn(String(token).replace(/^mock:/, '')); },
         async googlePopup() {
           const email = window.prompt('TEST MODE: type the Google email to sign in as');
-          if (!email) throw err('Sign-in cancelled', 'cancelled');
+          if (!email) throw err(T('Sign-in cancelled'), 'cancelled');
           return {user: await this.mockSignIn(email), idToken: 'mock:' + email};
         },
         async mockSignIn(email) {
@@ -149,7 +159,7 @@
     now: () => ({__now: true}),
     /** Marker for a fixed time in milliseconds. */
     at: (millis) => ({__ts: millis}),
-    init: () => backend ? backend.init() : Promise.reject(err('Hospital links are not set up in this version yet.', 'not_configured')),
+    init: () => backend ? backend.init() : Promise.reject(err(T('Hospital links are not set up in this version yet.'), 'not_configured')),
     get auth() { return backend && backend.auth; },
     get: (p) => backend.get(p),
     set: (p, d, m) => backend.set(p, d, m),

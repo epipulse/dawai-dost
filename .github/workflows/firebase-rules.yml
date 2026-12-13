@@ -2,14 +2,15 @@
 # One-time setup (see LAUNCH.md, "Care Link setup"):
 #   Secrets:   ADMIN_EMAIL                 the Google email(s) allowed to use the admin page (comma-separated)
 #              FIREBASE_SERVICE_ACCOUNT    the service account JSON key from the Firebase console
-#   Variable:  FIREBASE_PROJECT_ID         e.g. dawai-dost
-# Runs when firestore.rules changes on main, or by hand: Actions > Firebase rules > Run workflow.
+#   Variable:  FIREBASE_PROJECT_ID         the real ID from Project settings, e.g. dawai-dost-3db0b
+# Runs only when the rules (or this deploy code) change on main, or by hand: Actions > Firebase rules > Run workflow.
+# Uses the Firebase Rules REST API (scripts/deploy-rules.js), so the service account needs no extra Google Cloud roles.
 name: Firebase rules
 
 on:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'scripts/build-rules.js', '.github/workflows/firebase-rules.yml']
+    paths: ['firestore.rules', 'scripts/build-rules.js', 'scripts/deploy-rules.js', '.github/workflows/firebase-rules.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,9 +25,9 @@ jobs:
       - name: Skip until Firebase is set up
         if: ${{ env.HAS_SETUP != 'true' }}
         run: echo "::notice::Firebase rules not deployed. Add ADMIN_EMAIL and FIREBASE_SERVICE_ACCOUNT secrets and the FIREBASE_PROJECT_ID variable."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: ${{ env.HAS_SETUP == 'true' }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: ${{ env.HAS_SETUP == 'true' }}
         with:
           node-version: 22
@@ -35,13 +36,9 @@ jobs:
         env:
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
         run: node scripts/build-rules.js
-      - name: Deploy rules
+      - name: Deploy rules (Firebase Rules API, no CLI)
         if: ${{ env.HAS_SETUP == 'true' }}
-        working-directory: build
         env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@latest deploy --only firestore:rules --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
-          rm -f "$RUNNER_TEMP/sa.json"
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: node scripts/deploy-rules.js

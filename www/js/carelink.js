@@ -28,6 +28,7 @@
   const KEEP_DAYS = 30;
   const QR_PREFIX = 'DDL1.';
 
+  const T = window.T || ((s) => s);
   const err = (msg, code) => Object.assign(new Error(msg), {code});
   const listeners = {};
   const on = (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); };
@@ -50,10 +51,10 @@
   function encodeQR(obj) { return QR_PREFIX + b64url(JSON.stringify(obj)); }
   function decodeQR(text) {
     const t = String(text || '').trim();
-    if (!t.startsWith(QR_PREFIX)) throw err('This is not a Dawai Dost patient code.', 'bad_code');
+    if (!t.startsWith(QR_PREFIX)) throw err(T('This is not a Dawai Dost patient code.'), 'bad_code');
     let o;
-    try { o = JSON.parse(unb64url(t.slice(QR_PREFIX.length))); } catch (e) { throw err('This code could not be read. Ask the patient to show it again.', 'bad_code'); }
-    if (!o || typeof o.u !== 'string' || typeof o.k !== 'string' || typeof o.c !== 'string' || typeof o.p !== 'string') throw err('This code is incomplete.', 'bad_code');
+    try { o = JSON.parse(unb64url(t.slice(QR_PREFIX.length))); } catch (e) { throw err(T('This code could not be read. Ask the patient to show it again.'), 'bad_code'); }
+    if (!o || typeof o.u !== 'string' || typeof o.k !== 'string' || typeof o.c !== 'string' || typeof o.p !== 'string') throw err(T('This code is incomplete.'), 'bad_code');
     C.fromB64(o.k); // throws if the key is not base64
     return o;
   }
@@ -153,7 +154,7 @@
   /** The patient said yes. share = {log, readings, tests, lifestyle} (used by later features). */
   async function acceptPair(reqId, person, share) {
     const req = pstate.pending.find((p) => p.id === reqId);
-    if (!req) throw err('This request is no longer waiting.', 'gone');
+    if (!req) throw err(T('This request is no longer waiting.'), 'gone');
     await Cloud.set('inbox/' + me.uid + '/allowedOrgs/' + req.orgId, {at: Cloud.now()});
     await Cloud.set('orgs/' + req.orgId + '/patients/' + me.uid, {at: Cloud.now()});
     const link = {orgId: req.orgId, orgName: req.orgName, orgType: req.orgType, orgCity: req.orgCity, personId: req.personId,
@@ -254,7 +255,7 @@
 
   /** Staff scanned (or pasted) a patient's QR code. */
   async function scanned(text) {
-    if (!membership) throw err('Sign in first.', 'not_signed_in');
+    if (!membership) throw err(T('Sign in first.'), 'not_signed_in');
     const q = decodeQR(text);
     await sendTo(q.u, q.k, 'pair', membership.orgId, 'pair_request',
       {staffName: membership.name, facility: membership.org.name, personId: q.p}, {code: q.c});
@@ -285,13 +286,13 @@
 
   /** Staff -> one linked patient. */
   async function sendToPatient(rec, type, body) {
-    if (!membership) throw err('Sign in first.', 'not_signed_in');
-    if (rec.status !== 'linked') throw err('This patient is not linked.', 'not_linked');
+    if (!membership) throw err(T('Sign in first.'), 'not_signed_in');
+    if (rec.status !== 'linked') throw err(T('This patient is not linked.'), 'not_linked');
     await sendTo(rec.patientUid, rec.pk, 'msg', membership.orgId, type, Object.assign({personId: rec.personId}, body));
   }
 
   /* ----- managers: the organisation's team ----- */
-  const needManager = () => { if (!membership || membership.role !== 'manager') throw err('Only a manager can change the team.', 'not_manager'); };
+  const needManager = () => { if (!membership || membership.role !== 'manager') throw err(T('Only a manager can change the team.'), 'not_manager'); };
   async function listMembers() {
     if (!membership) return [];
     return (await Cloud.list('members', [['orgId', '==', membership.orgId]])).map((d) => Object.assign({email: d.id}, d.data));
@@ -299,15 +300,15 @@
   async function addMember({email, name, role}) {
     needManager();
     email = String(email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err('Enter a valid email address.', 'bad_email');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err(T('Enter a valid email address.'), 'bad_email');
     const existing = await Cloud.get('members/' + email).catch(() => null);
-    if (existing && existing.orgId !== membership.orgId) throw err('This email already belongs to another organisation.', 'taken');
+    if (existing && existing.orgId !== membership.orgId) throw err(T('This email already belongs to another organisation.'), 'taken');
     await Cloud.set('members/' + email, {orgId: membership.orgId, role: role === 'manager' ? 'manager' : 'staff', name: String(name || '').trim().slice(0, 80),
       active: true, addedBy: membership.email, at: Cloud.now()});
   }
   async function removeMember(email) {
     needManager();
-    if (email === membership.email) throw err('You cannot remove yourself. Ask another manager or the admin.', 'self');
+    if (email === membership.email) throw err(T('You cannot remove yourself. Ask another manager or the admin.'), 'self');
     const owned = await Cloud.list('orgs/' + membership.orgId + '/deviceOwners', [['email', '==', email]]);
     for (const d of owned) {
       await Cloud.del('orgs/' + membership.orgId + '/devices/' + d.id).catch(() => {});

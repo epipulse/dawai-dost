@@ -34,6 +34,21 @@
     }
   };
 
+  /* ---------- language for voice (js/i18n.js) ---------- */
+  const T = window.T || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m)) : s));
+  const LANG = (window.DDI18N && window.DDI18N.lang) || {code: 'en', voice: 'en-IN'};
+  // Voices to try, best first: the language itself, a close fallback (e.g. Urdu for Kashmiri), then English.
+  const VOICE_TAGS = [LANG.voice, LANG.alt, 'en-IN'].filter(Boolean);
+  const sameLang = (a, b) => String(a).toLowerCase().replace('_', '-').split('-')[0] === String(b).toLowerCase().split('-')[0];
+  function pickVoice(vs) {
+    for (const tag of VOICE_TAGS) {
+      const exact = vs.find((x) => String(x.lang).toLowerCase().replace('_', '-') === tag.toLowerCase());
+      const any = exact || vs.find((x) => sameLang(x.lang, tag));
+      if (any) return any;
+    }
+    return vs.find((x) => /^en/i.test(x.lang)) || null;
+  }
+
   /* ---------- speech out ---------- */
   function browserSpeak(text) {
     return new Promise((done) => {
@@ -42,10 +57,9 @@
         if (!ss || typeof SpeechSynthesisUtterance === 'undefined') return done(false);
         ss.cancel();
         const u = new SpeechSynthesisUtterance(String(text).slice(0, 1900));
-        const vs = ss.getVoices() || [];
-        const v = vs.find((x) => /en-IN/i.test(x.lang)) || vs.find((x) => /^en/i.test(x.lang));
+        const v = pickVoice(ss.getVoices() || []);
         if (v) u.voice = v;
-        u.lang = v ? v.lang : 'en-IN'; u.rate = 0.9;
+        u.lang = v ? v.lang : LANG.voice; u.rate = 0.9;
         u.onend = () => done(true); u.onerror = () => done(false);
         ss.speak(u);
       } catch (e) { done(false); }
@@ -55,8 +69,10 @@
   async function speak(text) {
     if (!text) return;
     if (TTS) {
-      try { await TTS.speak({text: String(text).slice(0, 3900), lang: 'en-IN', rate: 0.9, pitch: 1.0, volume: 1.0}); return; }
-      catch (e) { /* try browser */ }
+      for (const lang of VOICE_TAGS) {
+        try { await TTS.speak({text: String(text).slice(0, 3900), lang, rate: 0.9, pitch: 1.0, volume: 1.0}); return; }
+        catch (e) { /* language not installed on this phone: try the next one */ }
+      }
     }
     await browserSpeak(text);
   }
@@ -88,7 +104,7 @@
         if (p && p.speechRecognition && p.speechRecognition !== 'granted') throw Object.assign(new Error('Microphone not allowed'), {code: 'not_granted'});
         last = '';
         handlers.state({state: 'listening'});
-        await STT.start({language: 'en-IN', maxResults: 1, partialResults: true, popup: false});
+        await STT.start({language: LANG.voice, maxResults: 1, partialResults: true, popup: false}).catch((e) => (LANG.alt ? STT.start({language: LANG.alt, maxResults: 1, partialResults: true, popup: false}) : Promise.reject(e)));
       };
       api.stop = () => STT.stop();
       return api;
@@ -98,7 +114,7 @@
     if (!SR || /Electron/i.test(navigator.userAgent)) return null;
     let rec = null;
     api.start = async () => {
-      rec = new SR(); rec.lang = 'en-IN'; rec.interimResults = true; rec.continuous = false;
+      rec = new SR(); rec.lang = LANG.voice; rec.interimResults = true; rec.continuous = false;
       rec.onresult = (ev) => {
         let interim = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -117,7 +133,8 @@
   }
 
   /* ---------- reminders as real notifications ---------- */
-  const slotLabel = {morning: 'Morning', afternoon: 'Afternoon', night: 'Night'};
+  const slotLabel = {morning: T('Morning'), afternoon: T('Afternoon'), night: T('Night')};
+  const foodWords = {before: T('before food'), after: T('after food')};
   let channelMade = false;
   async function scheduleReminders(people, defTimes) {
     if (!Notes) return false;
@@ -125,7 +142,7 @@
       const perm = await Notes.checkPermissions();
       if (perm.display !== 'granted') { const r = await Notes.requestPermissions(); if (r.display !== 'granted') return false; }
       if (!channelMade) {
-        try { await Notes.createChannel({id: 'medicine', name: 'Medicine reminders', description: 'Time to take medicine', importance: 5, visibility: 1, vibration: true}); } catch (e) { /* older Android */ }
+        try { await Notes.createChannel({id: 'medicine', name: T('Medicine reminders'), description: T('Time to take medicine'), importance: 5, visibility: 1, vibration: true}); } catch (e) { /* older Android */ }
         channelMade = true;
       }
       const pending = await Notes.getPending();
@@ -139,8 +156,8 @@
           const [h, mi] = String((p.times || {})[slot] || defTimes[slot]).split(':').map(Number);
           list.push({
             id, channelId: 'medicine',
-            title: 'Medicine time for ' + p.name + ' · ' + slotLabel[slot],
-            body: meds.map((m) => (m.purpose || m.name) + (m.food ? ' (' + m.food + ' food)' : '')).join(', '),
+            title: T('Medicine time for {name}', {name: p.name}) + ' · ' + slotLabel[slot],
+            body: meds.map((m) => (m.purpose || m.name) + (foodWords[m.food] ? ' (' + foodWords[m.food] + ')' : '')).join(', '),
             schedule: {on: {hour: h, minute: mi}, repeats: true, allowWhileIdle: true},
             isExactNotification: false,
             extra: {pid: p.id, slot}

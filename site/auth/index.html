@@ -42,10 +42,7 @@
   if (!scheme || !/^[0-9a-f]{16,64}$/.test(state)) { go.hidden = true; say('Open this page from the Dawai Dost Care app (tap "Sign in with Google" there).', true); return; }
   if (!cfg.apiKey) { go.hidden = true; say('Sign-in is not set up yet (the Firebase settings are empty).', true); return; }
   firebase.initializeApp(cfg);
-  go.addEventListener('click', function () {
-    go.disabled = true; say('Opening Google…');
-    var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'});
-    firebase.auth().signInWithPopup(p).then(function (r) {
+  function done(r) {
       var token = r.credential && r.credential.idToken;
       if (!token) throw new Error('Google did not return a sign-in token.');
       var url = scheme + '://auth?state=' + encodeURIComponent(state) + '#id_token=' + encodeURIComponent(token);
@@ -53,7 +50,17 @@
       say('Signed in as ' + (r.user.email || '') + '. Tap "Return to Dawai Dost Care". If the browser asks, choose to open the app.');
       firebase.auth().signOut(); // nothing stays signed in on this web page
       location.href = url;
-    }).catch(function (e) { go.disabled = false; say('Could not sign in: ' + (e.message || e.code), true); });
+  }
+  function failed(e) { go.disabled = false; say('Could not sign in: ' + (e.message || e.code), true); }
+  // Back from the redirect fallback (the URL, with its state, is kept by Firebase).
+  firebase.auth().getRedirectResult().then(function (r) { if (r && r.user) done(r); }).catch(failed);
+  go.addEventListener('click', function () {
+    go.disabled = true; say('Opening Google…');
+    var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'});
+    firebase.auth().signInWithPopup(p).then(done).catch(function (e) {
+      if (e && /popup-blocked|operation-not-supported/.test(e.code || '')) { say('Opening Google in this tab…'); return firebase.auth().signInWithRedirect(p); }
+      failed(e);
+    });
   });
 })();
 </script>

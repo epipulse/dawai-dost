@@ -16,7 +16,9 @@
     "android:open": "npx cap open android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "check": "node scripts/check.js",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "i18n": "node scripts/i18n-extract.js",
+    "i18n:check": "node scripts/i18n-extract.js --check"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^8.0.0",

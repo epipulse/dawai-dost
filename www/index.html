@@ -10,18 +10,34 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="vendor/mukta/mukta.css">
 <link rel="stylesheet" href="css/app.css">
+<script src="js/theme.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><b>Dawai Dost</b><span id="hello">Your medicine helper</span></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button type="button" id="vguide" class="hbtn" aria-pressed="true">Voice guide on</button>
-    <button type="button" id="helpme" class="hbtn">How to use</button>
-    <button type="button" id="aibtn" class="hbtn">AI settings</button>
+  <div class="setwrap">
+    <button type="button" id="setbtn" class="hbtn" aria-haspopup="true" aria-expanded="false" aria-controls="setmenu"><span aria-hidden="true">⚙</span> Settings</button>
+    <div class="setmenu" id="setmenu" role="menu" hidden>
+      <button type="button" role="menuitem" id="vguide" class="mi" aria-pressed="true">Voice guide on</button>
+      <div class="mi themes" role="group" aria-label="Theme">
+        <span>Theme</span>
+        <div class="seg"><button type="button" data-theme="auto">Auto</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div>
+      </div>
+      <button type="button" role="menuitem" id="langbtn" class="mi" aria-label="Language"><span>🌐 Language</span><b id="langname" class="notranslate">English</b></button>
+      <button type="button" role="menuitem" id="aibtn" class="mi"><span>AI settings</span><small id="aihint"></small></button>
+      <button type="button" role="menuitem" id="helpme" class="mi">How to use</button>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
+<section class="card" id="langpick" hidden>
+  <h2 class="notranslate">🌐 Language · भाषा · ভাষা · மொழி · భాష · زبان</h2>
+  <p class="sub">Choose the language for the app. You can change it any time in ⚙ Settings → Language.</p>
+  <div class="langgrid notranslate" id="langgrid"></div>
+  <p class="langnote">Translations are made by a computer and may have mistakes. Medicine names stay as printed on the strip.</p>
+  <button class="btn ghost" type="button" id="langclose" hidden>Close</button>
+</section>
 <section class="card staff-only" id="staff-home">
   <h2>Dawai Dost Care</h2>
   <p class="aistatus" id="sf-test" hidden>TEST MODE: links use storage in this browser only, not the real service.</p>
@@ -102,6 +118,7 @@
     <label><input type="radio" name="aimode" value="openai"><span><b>Local AI directly (Ollama, LM Studio, llama.cpp)</b><span>Advanced. Any OpenAI-compatible address. Also works with OpenRouter or Groq.</span></span></label>
     <label><input type="radio" name="aimode" value="anthropic"><span><b>Claude (Anthropic) key</b><span>Advanced. Paid key from console.anthropic.com. Photos go to Anthropic.</span></span></label>
   </div>
+  <div id="aifields" class="aifields">
   <div id="f-server" class="sep" hidden>
     <label class="sub" for="aiserver">Server address</label>
     <input type="url" id="aiserver" placeholder="http://192.168.1.5:8787" autocapitalize="off" autocorrect="off">
@@ -127,6 +144,7 @@
     <input type="text" id="aimodel" placeholder="" autocapitalize="off" autocorrect="off">
   </div>
   <div class="row2"><button class="btn" type="button" id="aisave">Save</button><button class="btn ghost" type="button" id="aitest">Test the AI</button></div>
+  </div>
   <div class="sep">
     <h3 style="font-size:18px">Backup</h3>
     <p class="sub">Copy everything to move it to another phone or laptop, then paste it there.</p>
@@ -157,10 +175,13 @@
 <button type="button" class="welcome" id="welcome"><span class="big"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span><b>Tap here to hear</b><span>The app will explain everything out loud</span></span></button>
 <section class="card people" id="people">
   <div class="hrow"><h2>Who is this for?</h2><button type="button" class="hear" data-hear="people" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
-  <div class="chips" id="chips" role="group" aria-label="Choose a person"></div>
+  <p class="sub">Your family tree. Tap a person to choose them.</p>
+  <div class="ftree" id="chips" role="group" aria-label="Choose a person"></div>
   <form id="addperson" hidden class="row2">
     <label class="sub" for="newname" style="flex:1 1 100%">Name of the new person</label>
     <input type="text" id="newname" placeholder="Ramesh ji" style="flex:1 1 200px">
+    <label class="sub" for="newrel" style="flex:1 1 100%">How are they related to you? (optional)</label>
+    <select id="newrel" class="relsel" style="flex:1 1 200px"></select>
     <button class="btn small" type="submit">Add person</button>
   </form>
   <div id="demo" class="row2" hidden><button class="btn ghost small" type="button" id="loaddemo">Load demo family (Kamla ji and Ramesh ji)</button></div>
@@ -200,6 +221,7 @@
 <h1 class="ptitle">Step 2: Medicines for <span class="pname">this person</span></h1>
 <section class="card" id="rx">
   <div class="hrow"><h2>Add a prescription for <span class="pname">this person</span></h2><button type="button" class="hear" data-hear="rx" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
+  <div class="pickrow"><span class="sub">For:</span><div class="ppick" data-pick="rx"></div></div>
   <p class="sub">Take a photo of the doctor's prescription or upload it as a photo or PDF (up to 3 pages). The app reads OD (once a day), BD (twice), TDS (three times), HS (at night) and fills in the times.</p>
   <div class="row2">
   <label class="btn" for="rxphoto" style="position:relative">
@@ -241,6 +263,7 @@
   </fieldset>
   <div class="sep">
     <div class="row2"><label class="sub" for="pname" style="flex:1 1 100%">Change this person's name</label><input type="text" id="pname" style="flex:1 1 200px"><button class="btn ghost small" type="button" id="savename">Save name</button></div>
+    <div class="row2"><label class="sub" for="prel" style="flex:1 1 100%">Relation in the family tree</label><select id="prel" class="relsel" style="flex:1 1 200px"></select></div>
     <button class="btn ghost small" type="button" id="delperson" style="color:var(--red);border-color:var(--red)">Remove this person</button>
   </div>
 </section>
@@ -250,7 +273,7 @@
 <div class="page" id="today-page" data-step="3" hidden>
 <h1 class="ptitle">Step 3: Today for <span class="pname">this person</span></h1>
 <section class="card scan" id="scan">
-  <div class="hrow"><p class="forwho">Scanning for <b class="pname">this person</b></p><button type="button" class="hear" data-hear="scan" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
+  <div class="hrow"><div class="pickrow"><span class="forwho">Scanning for</span><div class="ppick" data-pick="scan"></div></div><button type="button" class="hear" data-hear="scan" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
   <label class="btn scanbtn" for="photo">
     <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8" y="9" width="8" height="6" rx="1.5"/></svg>
     <span>Scan a medicine<br><small style="font-weight:500;font-size:16px">Opens the camera</small></span>
@@ -313,6 +336,8 @@
 <p class="note" style="text-align:center">Dawai Dost does not replace your doctor.<br>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.</p>
 </main>
 
+<script src="js/i18n.js"></script>
+<script src="js/i18n-apply.js"></script>
 <script src="js/build-config.js"></script>
 <script src="js/mode.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
