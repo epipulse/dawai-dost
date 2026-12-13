@@ -5,10 +5,10 @@
 
    Until it is filled in, hospital links are switched off and everything else in the app works as before. */
 window.DD_FIREBASE = {
-  apiKey: '',            // e.g. 'AIza...'
-  authDomain: '',        // e.g. 'dawai-dost.firebaseapp.com'
-  projectId: '',         // e.g. 'dawai-dost'
-  appId: ''              // e.g. '1:1234567890:web:abc123'
+  apiKey: 'AIzaSyAznAk7tw8FYKzGX6Y2e7L6cTsWEq-xHpo',
+  authDomain: 'dawai-dost-3db0b.firebaseapp.com',
+  projectId: 'dawai-dost-3db0b',
+  appId: '1:718811582559:web:1d8ce5f5c944281673cbea'
 };
 
 /* Where the Google sign-in helper page lives (used by the Android and Windows Care apps,
