@@ -1,9 +1,11 @@
-# Builds the laptop app: Windows installer + portable .exe, macOS .dmg, Linux AppImage + .deb.
-# Download from the run's "Artifacts", or push a tag like v1.0.1 to attach them to a Release.
-name: Laptop app
+# Builds Dawai Dost Care for Windows (hospital / pharmacy staff app):
+#   DawaiDostCare-Setup.exe (installer) and DawaiDostCare-portable.exe.
+# Download from the run's "Artifacts", or push a tag like v1.1.0 to attach them to a Release.
+name: Care app (Windows)
 
 on:
   push:
+    branches: ['feature/**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -12,11 +14,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +35,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         working-directory: desktop
         shell: bash
-        run: npm version --no-git-tag-version "${GITHUB_REF_NAME#v}"
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
 
       - name: Build
         working-directory: desktop
@@ -45,23 +43,19 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm ci
-          npm run dist
+          npm run dist:win
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DawaiDost-laptop-${{ runner.os }}
+          name: DawaiDostCare-windows
           path: |
-            desktop/dist/*.exe
-            desktop/dist/*.dmg
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
+            desktop/dist/DawaiDostCare-Setup.exe
+            desktop/dist/DawaiDostCare-portable.exe
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            desktop/dist/*.exe
-            desktop/dist/*.dmg
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
+            desktop/dist/DawaiDostCare-Setup.exe
+            desktop/dist/DawaiDostCare-portable.exe

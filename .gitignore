@@ -5,3 +5,4 @@ node_modules/
 desktop/app/
 desktop/dist/
 # www/vendor is committed on purpose, so "node server/server.js" works right after cloning.
+_site/

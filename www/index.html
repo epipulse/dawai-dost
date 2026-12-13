@@ -22,6 +22,19 @@
 </header>
 
 <main class="wrap">
+<section class="card staff-only" id="staff-home">
+  <h2>Dawai Dost Care</h2>
+  <p class="sub">For hospitals and pharmacies. Link a patient's phone by scanning their QR code, then send prescriptions and injection, refill and follow-up reminders straight to the patient's Dawai Dost app.</p>
+  <p class="aistatus">This is an early build. Coming in the next updates:</p>
+  <ul class="note keyhelp">
+    <li>Sign in with Google (only organisations approved by the Dawai Dost admin)</li>
+    <li>Scan a patient's QR code at the counter to link their phone</li>
+    <li>Send prescriptions, injection / refill / follow-up reminders</li>
+    <li>See medicines taken, BP and sugar readings and test results the patient chooses to share</li>
+  </ul>
+  <p class="note">"AI settings" at the top already works here, for reading handwritten prescriptions later.</p>
+</section>
+
 <nav class="steps" aria-label="Steps">
   <button type="button" class="step" data-go="person"><i>1</i><b>Person</b></button>
   <button type="button" class="step" data-go="medicines"><i>2</i><b>Medicines</b></button>
@@ -219,10 +232,15 @@
     <div class="row2"><a class="btn ghost" href="https://epipulse.github.io/dawai-dost/" target="_blank" rel="noopener">Open the website</a><button class="btn ghost" type="button" id="ga-share">Share the app</button></div>
   </div>
 </section>
+<p style="text-align:center"><button type="button" class="btn ghost small" id="trymode" hidden>Try the hospital / pharmacy app (demo)</button></p>
 <p class="note" style="text-align:center">Dawai Dost does not replace your doctor.<br>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.</p>
 </main>
 
+<script src="js/build-config.js"></script>
+<script src="js/mode.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="vendor/tweetnacl/nacl-fast.min.js"></script>
+<script src="js/crypto.js"></script>
 <script src="js/ai-providers.js"></script>
 <script src="js/platform.js"></script>
 <script src="js/app.js"></script>

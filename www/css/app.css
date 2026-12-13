@@ -119,3 +119,7 @@ p.keyhelp{padding-left:0}
 .getapp a.btn{text-decoration:none}
 .getapp .keyhelp{margin-top:12px}
 .getapp a:not(.btn){color:var(--teal);text-decoration:underline;font-weight:600;word-break:break-all}
+/* Patient app vs Dawai Dost Care (staff) app: see js/mode.js */
+body.mode-staff nav.steps, body.mode-staff .page, body.mode-staff #getapp{display:none !important}
+body:not(.mode-staff) .staff-only{display:none !important}
+body.mode-staff #hello, body.mode-staff #vguide, body.mode-staff #helpme{display:none !important}

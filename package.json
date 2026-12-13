@@ -15,7 +15,8 @@
     "android:sync": "npm run vendor && npx cap sync android",
     "android:open": "npx cap open android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "check": "node --check server/server.js && node --check www/js/ai-providers.js && node --check www/js/platform.js && node --check www/js/app.js"
+    "check": "node --check server/server.js && node --check www/js/ai-providers.js && node --check www/js/platform.js && node --check www/js/app.js && node --check www/js/crypto.js && node --check www/js/build-config.js && node --check www/js/mode.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^8.0.0",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
     "@fontsource/mukta": "^5.3.1",
-    "pdfjs-dist": "^3.11.174"
+    "pdfjs-dist": "^3.11.174",
+    "tweetnacl": "^1.0.3"
   }
 }

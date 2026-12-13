@@ -57,7 +57,7 @@ function iconPath() { return path.join(__dirname, 'app', 'www', 'icons', 'icon-1
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 520, height: 900, minWidth: 360, title: 'Dawai Dost', icon: iconPath(), autoHideMenuBar: true,
+    width: 520, height: 900, minWidth: 360, title: 'Dawai Dost Care', icon: iconPath(), autoHideMenuBar: true,
     backgroundColor: '#F6F7F5', webPreferences: {contextIsolation: true, sandbox: true}
   });
   win.loadURL(baseUrl);
@@ -70,9 +70,9 @@ function show() { if (!win) createWindow(); win.show(); win.focus(); }
 function createTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(iconPath()).resize({width: 18, height: 18}));
-    tray.setToolTip('Dawai Dost: reminders stay on while this runs');
+    tray.setToolTip('Dawai Dost Care: reminders stay on while this runs');
     tray.setContextMenu(Menu.buildFromTemplate([
-      {label: 'Open Dawai Dost', click: show},
+      {label: 'Open Dawai Dost Care', click: show},
       {label: 'Open AI config file', click: () => shell.openPath(ensureEnvFile())},
       {type: 'separator'},
       {label: 'Quit (reminders stop)', click: () => { quitting = true; app.quit(); }}
