@@ -787,9 +787,9 @@ async function saveFile(name, text) {
     await Share.share({title: T('Dawai Dost backup'), files: [r.uri], dialogTitle: T('Save the backup to…')});
     return 'shared';
   }
-  const blob = new Blob([text], {type: 'application/octet-stream'});
+  const blob = new Blob([text], {type: 'text/plain'});
   try {
-    const file = new File([blob], name, {type: 'application/octet-stream'});
+    const file = new File([blob], name, {type: 'text/plain'});
     if (!/Electron/i.test(navigator.userAgent) && /Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files: [file]})) {
       await navigator.share({files: [file], title: T('Dawai Dost backup')}); return 'shared';
     }
@@ -802,7 +802,7 @@ $('#bkfile').addEventListener('click', async (ev) => {
   const btn = ev.currentTarget; btn.disabled = true;
   try {
     const text = await Bk.lock(exportAll(), await recoveryCode(true));
-    const how = await saveFile('dawai-dost-backup-' + today() + '.ddbackup', text);
+    const how = await saveFile('dawai-dost-backup-' + today() + '.txt', text);
     if (how !== 'cancelled') { bk.fileAt = Date.now(); await saveBk(); bkHint(); say(T('Backup file made. Keep it in Google Drive or WhatsApp, and keep your recovery code safe.')); }
   } catch (e) { $('#bkfilestatus').textContent = T('Could not make the backup file: {error}', {error: e.message || e}); }
   btn.disabled = false;
