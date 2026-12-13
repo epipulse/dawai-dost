@@ -7,6 +7,8 @@
   let mode = build.mode === 'staff' ? 'staff' : 'patient';
   if (build.tryable) {
     try { const t = localStorage.getItem(KEY); if (t === 'staff' || t === 'patient') mode = t; } catch (e) { /* storage blocked: use the build mode */ }
+    const u = /[?&]mode=(staff|patient)\b/.exec(location.search); // for testing two modes side by side
+    if (u) mode = u[1];
   }
 
   function apply() {

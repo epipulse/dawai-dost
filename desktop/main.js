@@ -61,6 +61,7 @@ function createWindow() {
     backgroundColor: '#F6F7F5', webPreferences: {contextIsolation: true, sandbox: true}
   });
   win.loadURL(baseUrl);
+  win.webContents.on('did-finish-load', () => { if (pendingUrl) { const u = pendingUrl; pendingUrl = null; setTimeout(() => handleUrl(u), 1500); } });
   win.webContents.setWindowOpenHandler(({url}) => { if (/^https?:/.test(url)) shell.openExternal(url); return {action: 'deny'}; });
   win.on('close', (e) => { if (!quitting && tray) { e.preventDefault(); win.hide(); } });
 }
@@ -81,10 +82,23 @@ function createTray() {
   } catch (e) { tray = null; }
 }
 
-app.on('second-instance', show);
+/* Google sign-in: the helper web page sends the browser back to com.dawaidost.care://auth?...#id_token=...
+   Windows starts a second copy of the app with that link; we pass it to the open window. */
+const SCHEME = 'com.dawaidost.care';
+if (process.defaultApp && process.argv.length >= 2) app.setAsDefaultProtocolClient(SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+else app.setAsDefaultProtocolClient(SCHEME);
+let pendingUrl = process.argv.find((a) => a.startsWith(SCHEME + '://')) || null;
+function handleUrl(url) {
+  if (!url || !url.startsWith(SCHEME + '://')) return;
+  if (!win || win.webContents.isLoading()) { pendingUrl = url; return; }
+  show();
+  win.webContents.executeJavaScript('window.DDAuthReturn && window.DDAuthReturn(' + JSON.stringify(url) + ')').catch(() => {});
+}
+app.on('second-instance', (e, argv) => { show(); handleUrl(argv.find((a) => a.startsWith(SCHEME + '://'))); });
+app.on('open-url', (e, url) => { e.preventDefault(); handleUrl(url); });
 app.on('before-quit', () => { quitting = true; });
 app.whenReady().then(async () => {
-  if (process.platform === 'win32') app.setAppUserModelId('com.dawaidost.desktop');
+  if (process.platform === 'win32') app.setAppUserModelId('com.dawaidost.care.desktop');
   await startServer();
   createTray();
   createWindow();

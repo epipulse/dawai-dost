@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F5E5A">
+<meta name="robots" content="noindex">
+<title>Dawai Dost admin</title>
+<link rel="icon" href="../app/icons/icon-192.png">
+<link rel="stylesheet" href="../app/vendor/mukta/mukta.css">
+<link rel="stylesheet" href="../app/css/app.css">
+<style>
+  a.btn{text-decoration:none}
+  .org{border:2px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .org.off{opacity:.6}
+  .org h3{font-size:20px;margin:0}
+  .mgr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+  .mgr .acts{display:flex;gap:6px;flex-wrap:wrap}
+  form.grid{display:grid;gap:8px}
+  @media (min-width:560px){form.grid.two{grid-template-columns:1fr 1fr}form.grid.two .full{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><b>Dawai Dost admin</b><span>Approve hospitals and pharmacies</span></div></header>
+<main class="wrap">
+  <p class="aistatus" id="test" hidden>TEST MODE: storage in this browser only, not the real service.</p>
+  <section class="card" id="signin">
+    <p class="sub">Only the admin Google account (set in GitHub as the ADMIN_EMAIL secret) can use this page.</p>
+    <button class="btn" type="button" id="go">Sign in with Google</button>
+    <p class="aistatus" id="msg" role="status" hidden></p>
+  </section>
+
+  <section class="card" id="panel" hidden>
+    <div class="hrow"><span class="sub" id="who"></span><button class="btn ghost small" type="button" id="out">Sign out</button></div>
+    <h2>Add an organisation</h2>
+    <form class="grid two" id="orgform">
+      <div class="full"><label class="sub" for="oname">Name</label><input type="text" id="oname" required maxlength="120" placeholder="City Hospital"></div>
+      <div><label class="sub" for="otype">Type</label><select id="otype"><option value="hospital">Hospital</option><option value="clinic">Clinic</option><option value="pharmacy">Pharmacy</option></select></div>
+      <div><label class="sub" for="ocity">City</label><input type="text" id="ocity" maxlength="60"></div>
+      <div class="full"><button class="btn" type="submit">Add organisation</button></div>
+    </form>
+    <p class="note" id="pstatus" role="status"></p>
+  </section>
+
+  <section class="card" id="orgs-card" hidden>
+    <h2>Organisations</h2>
+    <p class="sub">Add one or more managers for each. Managers then add their own staff in the Care app. Everyone in an organisation receives its patients' messages on their own device.</p>
+    <div id="orgs" style="display:flex;flex-direction:column;gap:12px"></div>
+  </section>
+</main>
+
+<script src="../app/js/firebase-config.js"></script>
+<script src="../app/vendor/firebase/firebase-app-compat.js"></script>
+<script src="../app/vendor/firebase/firebase-auth-compat.js"></script>
+<script src="../app/vendor/firebase/firebase-firestore-compat.js"></script>
+<script src="../app/js/cloud.js"></script>
+<script>
+(function () {
+  'use strict';
+  var Cloud = window.DDCloud;
+  var REL = 'https://github.com/epipulse/dawai-dost/releases/latest/download/';
+  var SITE = 'https://epipulse.github.io/dawai-dost/';
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+  function say(el, t, bad) { el.hidden = false; el.textContent = t || ''; el.classList.toggle('bad', !!bad); }
+  $('#test').hidden = !Cloud.isTestMode;
+  if (!Cloud.available) { $('#go').hidden = true; say($('#msg'), 'Firebase is not set up yet: fill in www/js/firebase-config.js (see LAUNCH.md).', true); return; }
+
+  var orgs = [], members = [];
+
+  function invite(org, m) {
+    var subject = 'Dawai Dost Care: your access for ' + org.name;
+    var body = 'Hello ' + (m.name || '') + ',\n\n' +
+      'You have been added as a ' + (m.role === 'manager' ? 'manager' : 'staff member') + ' of ' + org.name + ' in Dawai Dost Care, ' +
+      'the app for sending prescriptions and injection, refill and follow-up reminders to patients\' phones.\n\n' +
+      '1. Install Dawai Dost Care:\n' +
+      '   Android phone: ' + REL + 'DawaiDostCare.apk\n' +
+      '   Windows computer: ' + REL + 'DawaiDostCare-Setup.exe\n' +
+      '2. Open it and tap "Sign in with Google". Use this Google account: ' + m.email + '\n' +
+      (m.role === 'manager' ? '3. In "Team", add your doctors, nurses and pharmacists (and other managers) with their Google emails.\n' : '') +
+      '\nPatients install the free Dawai Dost app from ' + SITE + ' and show you a QR code to link.\n\n' +
+      'Install help: Android may ask to allow "Install unknown apps". Windows may show "Windows protected your PC": click More info, then Run anyway.\n';
+    return {
+      gmail: 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(m.email) + '&su=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body),
+      mailto: 'mailto:' + encodeURIComponent(m.email) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body),
+      whatsapp: 'https://wa.me/?text=' + encodeURIComponent(subject + '\n\n' + body)
+    };
+  }
+
+  function render() {
+    $('#orgs').innerHTML = orgs.length ? orgs.map(function (o) {
+      var ms = members.filter(function (m) { return m.orgId === o.id; }).sort(function (a, b) { return a.role === b.role ? 0 : a.role === 'manager' ? -1 : 1; });
+      return '<div class="org' + (o.active === false ? ' off' : '') + '" data-org="' + esc(o.id) + '">' +
+        '<div class="hrow"><h3>' + esc(o.name) + '</h3><button class="btn ghost small" type="button" data-act="toggle">' + (o.active === false ? 'Turn on' : 'Turn off') + '</button></div>' +
+        '<span class="sub">' + esc([o.type, o.city].filter(Boolean).join(' · ')) + (o.active === false ? ' · switched off: its staff cannot link or message patients' : '') + '</span>' +
+        ms.map(function (m) {
+          var l = invite(o, m);
+          return '<div class="mgr"><span><b>' + esc(m.name || m.email) + '</b><br><small class="sub">' + esc(m.email) + ' · ' + (m.role === 'manager' ? 'Manager' : 'Staff') + '</small></span>' +
+            '<span class="acts"><a class="btn ghost small" target="_blank" rel="noopener" href="' + esc(l.gmail) + '">Email (Gmail)</a>' +
+            '<a class="btn ghost small" href="' + esc(l.mailto) + '">Email app</a>' +
+            '<a class="btn ghost small" target="_blank" rel="noopener" href="' + esc(l.whatsapp) + '">WhatsApp</a>' +
+            '<button class="btn ghost small" type="button" data-act="rm" data-email="' + esc(m.email) + '">Remove</button></span></div>';
+        }).join('') +
+        '<form class="grid two" data-act="addmgr"><div><label class="sub">Manager name</label><input type="text" name="n" required maxlength="80"></div>' +
+        '<div><label class="sub">Manager Google email</label><input type="email" name="e" required autocapitalize="off"></div>' +
+        '<div class="full"><button class="btn small" type="submit">Add manager</button></div></form>' +
+        '</div>';
+    }).join('') : '<p class="sub">No organisations yet.</p>';
+  }
+
+  async function load() {
+    orgs = (await Cloud.list('orgs')).map(function (d) { return Object.assign({id: d.id}, d.data); }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    members = (await Cloud.list('members')).map(function (d) { return Object.assign({email: d.id}, d.data); });
+    render();
+  }
+
+  async function start() {
+    await Cloud.init();
+    var u = Cloud.auth.user();
+    if (!u || u.isAnonymous) { $('#signin').hidden = false; $('#panel').hidden = true; $('#orgs-card').hidden = true; return; }
+    try { await load(); } catch (e) {
+      say($('#msg'), u.email + ' is not the admin account. (Only the ADMIN_EMAIL set in GitHub can use this page.)', true);
+      $('#signin').hidden = false; return;
+    }
+    $('#who').textContent = 'Signed in as ' + u.email;
+    $('#signin').hidden = true; $('#panel').hidden = false; $('#orgs-card').hidden = false;
+  }
+
+  $('#go').addEventListener('click', function () {
+    Cloud.init().then(function () { return Cloud.auth.googlePopup(); }).then(start).catch(function (e) { say($('#msg'), 'Could not sign in: ' + e.message, true); });
+  });
+  $('#out').addEventListener('click', function () { Cloud.auth.signOut().then(start); });
+
+  $('#orgform').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    try {
+      await Cloud.add('orgs', {name: $('#oname').value.trim(), type: $('#otype').value, city: $('#ocity').value.trim(), active: true, createdAt: Cloud.now(), createdBy: Cloud.auth.user().email});
+      $('#oname').value = ''; $('#ocity').value = '';
+      say($('#pstatus'), 'Added. Now add its manager(s) below.');
+      await load();
+    } catch (e) { say($('#pstatus'), 'Could not add: ' + e.message, true); }
+  });
+
+  $('#orgs').addEventListener('submit', async function (ev) {
+    var f = ev.target.closest('form[data-act="addmgr"]'); if (!f) return;
+    ev.preventDefault();
+    var orgId = f.closest('[data-org]').dataset.org;
+    var email = f.e.value.trim().toLowerCase();
+    try {
+      var existing = members.find(function (m) { return m.email === email; });
+      if (existing && existing.orgId !== orgId) throw new Error('This email is already in another organisation. Remove it there first.');
+      await Cloud.set('members/' + email, {orgId: orgId, role: 'manager', name: f.n.value.trim(), active: true, addedBy: Cloud.auth.user().email, at: Cloud.now()});
+      await load();
+      say($('#pstatus'), 'Manager added. Use "Email (Gmail)", "Email app" or "WhatsApp" next to their name to send them the app links.');
+    } catch (e) { say($('#pstatus'), 'Could not add: ' + e.message, true); }
+  });
+
+  $('#orgs').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('button[data-act]'); if (!b) return;
+    var orgId = b.closest('[data-org]').dataset.org, org = orgs.find(function (o) { return o.id === orgId; });
+    try {
+      if (b.dataset.act === 'toggle') {
+        await Cloud.set('orgs/' + orgId, {active: org.active === false}, true);
+      } else if (b.dataset.act === 'rm') {
+        if (!confirm('Remove ' + b.dataset.email + ' from ' + org.name + '?')) return;
+        var owned = await Cloud.list('orgs/' + orgId + '/deviceOwners', [['email', '==', b.dataset.email]]);
+        for (var i = 0; i < owned.length; i++) {
+          await Cloud.del('orgs/' + orgId + '/devices/' + owned[i].id);
+          await Cloud.del('orgs/' + orgId + '/deviceOwners/' + owned[i].id);
+        }
+        await Cloud.del('members/' + b.dataset.email);
+      }
+      await load();
+    } catch (e) { say($('#pstatus'), 'Could not change it: ' + e.message, true); }
+  });
+
+  start().catch(function (e) { say($('#msg'), e.message, true); });
+})();
+</script>
+</body>
+</html>

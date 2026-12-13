@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F5E5A">
+<meta name="robots" content="noindex">
+<title>Sign in to Dawai Dost Care</title>
+<link rel="icon" href="../app/icons/icon-192.png">
+<link rel="stylesheet" href="../app/vendor/mukta/mukta.css">
+<link rel="stylesheet" href="../app/css/app.css">
+<style>a.btn{text-decoration:none}</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="card">
+    <h1 style="font-size:28px">Dawai Dost Care</h1>
+    <p class="sub">Sign in with the Google account your organisation registered. Then you go back to the app.</p>
+    <button class="btn" type="button" id="go">Sign in with Google</button>
+    <a class="btn" id="back" hidden>Return to Dawai Dost Care</a>
+    <p class="aistatus" id="msg" role="status" hidden></p>
+    <p class="note">This page only signs you in. It does not keep your account or any patient data.</p>
+  </section>
+</main>
+<script src="../app/js/firebase-config.js"></script>
+<script src="../app/vendor/firebase/firebase-app-compat.js"></script>
+<script src="../app/vendor/firebase/firebase-auth-compat.js"></script>
+<script>
+(function () {
+  'use strict';
+  // Opened by the Android / Windows Care app as …/auth/?app=care&state=<random>.
+  // Google blocks sign-in inside apps' built-in browsers, so the app sends staff here, to the real browser.
+  // After Google sign-in we hand the Google ID token back to the app through its link scheme;
+  // the app then signs in to Firebase with it. "state" proves the app started this sign-in.
+  var q = new URLSearchParams(location.search);
+  var state = q.get('state') || '';
+  var SCHEMES = {care: 'com.dawaidost.care'};
+  var scheme = SCHEMES[q.get('app')];
+  var msg = document.getElementById('msg'), go = document.getElementById('go'), back = document.getElementById('back');
+  function say(t, bad) { msg.hidden = false; msg.textContent = t; msg.classList.toggle('bad', !!bad); }
+  var cfg = window.DD_FIREBASE || {};
+  if (!scheme || !/^[0-9a-f]{16,64}$/.test(state)) { go.hidden = true; say('Open this page from the Dawai Dost Care app (tap "Sign in with Google" there).', true); return; }
+  if (!cfg.apiKey) { go.hidden = true; say('Sign-in is not set up yet (the Firebase settings are empty).', true); return; }
+  firebase.initializeApp(cfg);
+  go.addEventListener('click', function () {
+    go.disabled = true; say('Opening Google…');
+    var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'});
+    firebase.auth().signInWithPopup(p).then(function (r) {
+      var token = r.credential && r.credential.idToken;
+      if (!token) throw new Error('Google did not return a sign-in token.');
+      var url = scheme + '://auth?state=' + encodeURIComponent(state) + '#id_token=' + encodeURIComponent(token);
+      back.href = url; back.hidden = false; go.hidden = true;
+      say('Signed in as ' + (r.user.email || '') + '. Tap "Return to Dawai Dost Care". If the browser asks, choose to open the app.');
+      firebase.auth().signOut(); // nothing stays signed in on this web page
+      location.href = url;
+    }).catch(function (e) { go.disabled = false; say('Could not sign in: ' + (e.message || e.code), true); });
+  });
+})();
+</script>
+</body>
+</html>

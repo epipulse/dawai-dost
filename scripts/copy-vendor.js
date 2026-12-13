@@ -18,4 +18,10 @@ for (const w of [400, 500, 600, 700]) for (const sub of ['devanagari', 'latin'])
 fs.writeFileSync(out('mukta/mukta.css'), css);
 fs.mkdirSync(out('tweetnacl'), {recursive: true});
 fs.copyFileSync(nm('tweetnacl/nacl-fast.min.js'), out('tweetnacl/nacl-fast.min.js'));
+// Care Link: Firebase (sign-in + relay), QR code maker and QR scanner
+fs.mkdirSync(out('firebase'), {recursive: true});
+for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) fs.copyFileSync(nm('firebase/' + f), out('firebase/' + f));
+fs.mkdirSync(out('qr'), {recursive: true});
+fs.copyFileSync(nm('qrcode-generator/dist/qrcode.js'), out('qr/qrcode.js'));
+fs.copyFileSync(nm('jsqr/dist/jsQR.js'), out('qr/jsQR.js'));
 console.log('Vendor files copied to www/vendor');

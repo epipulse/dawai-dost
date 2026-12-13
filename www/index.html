@@ -24,15 +24,64 @@
 <main class="wrap">
 <section class="card staff-only" id="staff-home">
   <h2>Dawai Dost Care</h2>
-  <p class="sub">For hospitals and pharmacies. Link a patient's phone by scanning their QR code, then send prescriptions and injection, refill and follow-up reminders straight to the patient's Dawai Dost app.</p>
-  <p class="aistatus">This is an early build. Coming in the next updates:</p>
-  <ul class="note keyhelp">
-    <li>Sign in with Google (only organisations approved by the Dawai Dost admin)</li>
-    <li>Scan a patient's QR code at the counter to link their phone</li>
-    <li>Send prescriptions, injection / refill / follow-up reminders</li>
-    <li>See medicines taken, BP and sugar readings and test results the patient chooses to share</li>
-  </ul>
-  <p class="note">"AI settings" at the top already works here, for reading handwritten prescriptions later.</p>
+  <p class="aistatus" id="sf-test" hidden>TEST MODE: links use storage in this browser only, not the real service.</p>
+  <div id="sf-off" hidden>
+    <p class="sub">For hospitals and pharmacies. Hospital links are not switched on in this version yet.</p>
+  </div>
+  <div id="sf-signedout" hidden>
+    <p class="sub">For hospitals and pharmacies approved by the Dawai Dost admin. Sign in with the Google account your organisation registered.</p>
+    <button class="btn" type="button" id="sf-signin">Sign in with Google</button>
+    <p class="note" id="sf-signin-note" hidden>A browser page opens to sign in with Google. After signing in, tap <b>Return to Dawai Dost Care</b>.</p>
+  </div>
+  <div id="sf-notmember" hidden>
+    <p class="aistatus bad" id="sf-notmember-text"></p>
+    <button class="btn ghost" type="button" data-sf="signout">Sign out</button>
+  </div>
+  <div id="sf-moved" hidden>
+    <p class="aistatus bad">This account is now set up on another device, so messages go there. Use this device instead?</p>
+    <div class="row2"><button class="btn" type="button" id="sf-usehere">Use this device</button><button class="btn ghost" type="button" data-sf="signout">Sign out</button></div>
+  </div>
+  <div id="sf-ready" hidden>
+    <p><b id="sf-org"></b><br><span class="sub" id="sf-who"></span></p>
+    <button class="btn ghost small" type="button" data-sf="signout">Sign out</button>
+  </div>
+  <p class="note" id="sf-status" role="status"></p>
+</section>
+
+<section class="card staff-only" id="sf-scan-card" hidden>
+  <h2>Link a patient</h2>
+  <p class="sub">Ask the patient to open Dawai Dost and tap <b>Link a hospital or pharmacy</b>. Scan the code on their screen.</p>
+  <button class="btn" type="button" id="sf-scan">Scan patient's QR code</button>
+  <div id="sf-camera" class="scanbox" hidden>
+    <video id="sf-video" playsinline muted></video>
+    <button class="btn ghost small" type="button" id="sf-scanstop">Stop camera</button>
+  </div>
+  <details class="sub"><summary>No camera? Paste the patient's code</summary>
+    <textarea id="sf-paste" rows="3" placeholder="DDL1...."></textarea>
+    <button class="btn ghost small" type="button" id="sf-pastego">Link with this code</button>
+  </details>
+  <p class="aistatus" id="sf-scanres" hidden></p>
+</section>
+
+<section class="card staff-only" id="sf-patients-card" hidden>
+  <h2>Patients</h2>
+  <p class="sub">Saved only on this device. A patient shows as linked once they tap <b>Allow</b> on their phone.</p>
+  <ul class="cl-list" id="sf-patients"></ul>
+</section>
+
+<section class="card staff-only" id="sf-team-card" hidden>
+  <h2>Team</h2>
+  <p class="sub">Everyone here receives your organisation's patient messages on their own device. Only managers can change the team.</p>
+  <ul class="cl-list" id="sf-team"></ul>
+  <form id="sf-addform" class="cl-form">
+    <h3 style="font-size:18px">Add a person</h3>
+    <label class="sub" for="sf-mname">Name</label><input type="text" id="sf-mname" required autocomplete="off">
+    <label class="sub" for="sf-memail">Google email</label><input id="sf-memail" type="email" required autocomplete="off" autocapitalize="off">
+    <label class="sub" for="sf-mrole">Role</label>
+    <select id="sf-mrole"><option value="staff">Staff (doctor, nurse, pharmacist)</option><option value="manager">Manager (can change the team)</option></select>
+    <button class="btn" type="submit">Add to team</button>
+  </form>
+  <p class="note" id="sf-teamstatus" role="status"></p>
 </section>
 
 <nav class="steps" aria-label="Steps">
@@ -115,6 +164,34 @@
     <button class="btn small" type="submit">Add person</button>
   </form>
   <div id="demo" class="row2" hidden><button class="btn ghost small" type="button" id="loaddemo">Load demo family (Kamla ji and Ramesh ji)</button></div>
+</section>
+<section class="card" id="clinic">
+  <h2>Hospital or pharmacy for <span class="pname">this person</span></h2>
+  <p class="aistatus" id="cl-test" hidden>TEST MODE: links use storage in this browser only, not the real service.</p>
+  <p class="sub" id="cl-off" hidden>Hospital links are not switched on in this version yet.</p>
+  <div id="cl-on" hidden>
+    <p class="sub">Link the hospital or pharmacy that treats <span class="pname">this person</span>. They can then send prescriptions and injection, refill and follow-up reminders to this phone.</p>
+    <ul class="cl-list" id="cl-links"></ul>
+    <button class="btn" type="button" id="cl-link">Link a hospital or pharmacy</button>
+    <div id="cl-qrbox" class="qrbox" hidden>
+      <p><b>Show this code to the staff at the counter.</b></p>
+      <div class="qrimg" id="cl-qr" role="img" aria-label="QR code for linking"></div>
+      <p class="sub" id="cl-qrtime"></p>
+      <details class="sub"><summary>They can't scan? Share the code as text</summary><textarea id="cl-qrtext" rows="3" readonly></textarea></details>
+      <button class="btn ghost small" type="button" id="cl-qrclose">Close</button>
+    </div>
+  </div>
+  <p class="note" id="cl-status" role="status"></p>
+</section>
+<section class="card consent" id="cl-consent" role="alertdialog" aria-labelledby="cl-consent-h" hidden>
+  <h2 id="cl-consent-h">Allow <span id="cl-c-org"></span>?</h2>
+  <p id="cl-c-text"></p>
+  <p class="sub">They will see only what you choose to share:</p>
+  <label class="tick"><input type="checkbox" id="cl-sh-log" checked> Medicines taken (the medicine log)</label>
+  <label class="tick"><input type="checkbox" id="cl-sh-readings" checked> BP, sugar and other readings</label>
+  <label class="tick"><input type="checkbox" id="cl-sh-tests" checked> Test results</label>
+  <label class="tick"><input type="checkbox" id="cl-sh-lifestyle" checked> Diet and exercise check-ins</label>
+  <div class="row2"><button class="btn" type="button" id="cl-allow">Allow</button><button class="btn ghost" type="button" id="cl-deny">Don't allow</button></div>
 </section>
 <div class="pnav"><button type="button" class="btn" data-go="medicines">Next: Medicines <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
 </div>
@@ -241,8 +318,17 @@
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="vendor/tweetnacl/nacl-fast.min.js"></script>
 <script src="js/crypto.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="vendor/firebase/firebase-app-compat.js"></script>
+<script src="vendor/firebase/firebase-auth-compat.js"></script>
+<script src="vendor/firebase/firebase-firestore-compat.js"></script>
+<script src="vendor/qr/qrcode.js"></script>
+<script src="vendor/qr/jsQR.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/ai-providers.js"></script>
 <script src="js/platform.js"></script>
 <script src="js/app.js"></script>
+<script src="js/carelink.js"></script>
+<script src="js/carelink-ui.js"></script>
 </body>
 </html>
