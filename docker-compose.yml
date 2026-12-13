@@ -1,0 +1,23 @@
+# Everything on one home machine: Ollama (local AI) + the Dawai Dost server.
+#   docker compose up -d
+#   docker compose exec ollama ollama pull gemma3:4b
+# Then open http://<this-machine>:8787 on the phone, or point the Android app at it.
+services:
+  ollama:
+    image: ollama/ollama
+    volumes: [ollama:/root/.ollama]
+    restart: unless-stopped
+    # For an NVIDIA GPU, uncomment:
+    # deploy: { resources: { reservations: { devices: [ { driver: nvidia, count: all, capabilities: [gpu] } ] } } }
+  dawai:
+    build: .
+    ports: ["8787:8787"]
+    environment:
+      AI_PROVIDER: openai
+      AI_BASE_URL: http://ollama:11434/v1
+      AI_MODEL: gemma3:4b
+      APP_TOKEN: ${APP_TOKEN:-change-me}
+    depends_on: [ollama]
+    restart: unless-stopped
+volumes:
+  ollama:

@@ -1,0 +1,8 @@
+{
+  "files.exclude": { "**/node_modules": true, "desktop/app": true, "android/.gradle": true, "android/app/build": true },
+  "search.exclude": {
+    "www/vendor": true,
+    "android/app/src/main/assets": true
+  },
+  "python.terminal.useEnvFile": true
+}

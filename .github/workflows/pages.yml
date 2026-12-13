@@ -1,0 +1,40 @@
+# Publishes the web version to GitHub Pages (https://<you>.github.io/<repo>/).
+# Turn it on once: repo Settings > Pages > Source: "GitHub Actions", then Actions > "Web version" > Run workflow.
+# To redeploy on every push, add a repository variable PAGES = on (Settings > Secrets and variables > Actions > Variables).
+# The web version has no server behind it, so in "AI settings" pick a Gemini/Claude key or a local AI address.
+name: Web version (GitHub Pages)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.PAGES == 'on'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run vendor
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - id: deployment
+        uses: actions/deploy-pages@v4

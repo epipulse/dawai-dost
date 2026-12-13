@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+.DS_Store
+desktop/app/
+desktop/dist/
+# www/vendor is committed on purpose, so "node server/server.js" works right after cloning.

@@ -1,0 +1,33 @@
+{
+  "name": "dawai-dost",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dawai Dost - a medicine helper for elders. Android app, laptop app and AI server from one codebase.",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "vendor": "node scripts/copy-vendor.js",
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "android:sync": "npm run vendor && npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "check": "node --check server/server.js && node --check www/js/ai-providers.js && node --check www/js/platform.js && node --check www/js/app.js"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "^8.0.0",
+    "@capacitor-community/text-to-speech": "^8.0.2",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/preferences": "^8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@fontsource/mukta": "^5.3.1",
+    "pdfjs-dist": "^3.11.174"
+  }
+}

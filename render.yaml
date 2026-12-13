@@ -1,0 +1,15 @@
+# One-click server on Render (https://render.com): New > Blueprint > pick this repo.
+# Free servers have no GPU, so use a cloud AI key here (Gemini is free), not Ollama.
+services:
+  - type: web
+    name: dawai-dost
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APP_TOKEN
+        generateValue: true

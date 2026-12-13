@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "github.vscode-github-actions",
+    "github.vscode-pull-request-github",
+    "ionic.ionic",
+    "ms-azuretools.vscode-docker",
+    "ritwickdey.liveserver"
+  ]
+}

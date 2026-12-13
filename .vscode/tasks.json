@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Dawai: install (first time)",
+      "type": "shell",
+      "command": "npm install && npm run vendor && cd desktop && npm install",
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: start server + web app (http://localhost:8787)",
+      "type": "shell",
+      "command": "npm start",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Dawai: run laptop app (Electron)",
+      "type": "shell",
+      "command": "npm start",
+      "options": {
+        "cwd": "${workspaceFolder}/desktop"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: prepare laptop app",
+      "type": "shell",
+      "command": "npm run prepare-app",
+      "options": {
+        "cwd": "${workspaceFolder}/desktop"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: build laptop installer for this OS",
+      "type": "shell",
+      "command": "npm run dist",
+      "options": {
+        "cwd": "${workspaceFolder}/desktop"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: copy web app into Android project",
+      "type": "shell",
+      "command": "npm run android:sync",
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: build APK on this computer (needs Android Studio + JDK 21)",
+      "type": "shell",
+      "command": "npm run android:build",
+      "windows": {
+        "command": "npm run vendor; npx cap sync android; cd android; .\\gradlew.bat assembleDebug"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: open Android project in Android Studio",
+      "type": "shell",
+      "command": "npx cap open android",
+      "problemMatcher": []
+    },
+    {
+      "label": "Dawai: check JavaScript syntax",
+      "type": "shell",
+      "command": "npm run check",
+      "problemMatcher": []
+    }
+  ]
+}

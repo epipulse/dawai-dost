@@ -1,0 +1,16 @@
+{
+  "appId": "com.dawaidost.app",
+  "appName": "Dawai Dost",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_pill", "iconColor": "#0F5E5A" }
+  }
+}
