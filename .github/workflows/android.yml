@@ -67,8 +67,18 @@ jobs:
           name: DawaiDost-android-apk
           path: DawaiDost-*.apk
 
+      # Fixed name so the website's button can always point at
+      # https://github.com/<owner>/<repo>/releases/latest/download/DawaiDost.apk
+      - name: Copy to a fixed file name for the download button
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ -f "DawaiDost-${VERSION_NAME}.apk" ]; then cp "DawaiDost-${VERSION_NAME}.apk" DawaiDost.apk
+          else cp "DawaiDost-${VERSION_NAME}-debug.apk" DawaiDost.apk; fi
+
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: DawaiDost-*.apk
+          files: |
+            DawaiDost.apk
+            DawaiDost-*.apk

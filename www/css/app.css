@@ -115,3 +115,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:15px;color:var(--mute);mar
 .keyhelp{margin:4px 0 10px;padding-left:22px;line-height:1.5}
 .keyhelp a{color:var(--teal);text-decoration:underline}
 p.keyhelp{padding-left:0}
+/* Get Dawai Dost card */
+.getapp a.btn{text-decoration:none}
+.getapp .keyhelp{margin-top:12px}
+.getapp a:not(.btn){color:var(--teal);text-decoration:underline;font-weight:600;word-break:break-all}

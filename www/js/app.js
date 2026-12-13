@@ -643,6 +643,20 @@ renderAll();
   if (Platform.aiMode === 'none') { $('#aibtn').style.background = 'var(--amber)'; $('#aibtn').style.color = '#2A1C00'; }
 })();
 
+/* ---------- "Get Dawai Dost": APK download on the website, website link inside the apps ---------- */
+(function () {
+  const SITE = 'https://epipulse.github.io/dawai-dost/';
+  const APK = 'https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDost.apk';
+  const inApp = Platform.native || /Electron/i.test(navigator.userAgent);
+  $('#ga-web').hidden = inApp;
+  $('#ga-app').hidden = !inApp;
+  $('#ga-share').addEventListener('click', async (ev) => {
+    const text = 'Dawai Dost: medicine reminders and helper. Website: ' + SITE + ' Android app: ' + APK;
+    try { if (navigator.share) { await navigator.share({title: 'Dawai Dost', text, url: SITE}); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); ev.currentTarget.textContent = '✓ Link copied'; } catch (e) { say('Website: ' + SITE); }
+  });
+})();
+
 /* ---------- installable on laptops (PWA) ---------- */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !Platform.native && !/Electron/i.test(navigator.userAgent)) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
