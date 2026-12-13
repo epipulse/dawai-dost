@@ -205,3 +205,4 @@ button.mi:hover,button.mi:focus-visible{background:var(--tealbg)}
 #sf-r-list li{align-items:center}
 details.sep summary{cursor:pointer;font-weight:600;color:var(--teal)}
 .cl-list li{flex-wrap:wrap}
+.vsteps{margin:.4em 0 .8em;padding-inline-start:1.4em;line-height:1.5}.vsteps li{margin:.3em 0}

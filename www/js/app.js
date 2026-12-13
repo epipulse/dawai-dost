@@ -266,6 +266,9 @@ $('#addperson').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('#newname').value.trim(); if (!name) return;
   const p = {id: newId('p'), name, relation: $('#newrel').value, meds: [], times: {...DEF_TIMES}};
+  // The app starts with a blank "Person 1". If that is still untouched, the first real person takes its place.
+  const blank = (x) => x && (x.name === T('Person {n}', {n: 1}) || x.name === 'Person 1') && !x.meds.length && !x.relation && !Object.values(st.days).some((d) => d[x.id] && Object.keys(d[x.id].taken || {}).length);
+  if (st.people.length === 1 && blank(st.people[0])) st.people = [];
   st.people.push(p); st.active = p.id; $('#newname').value = ''; $('#newrel').value = ''; $('#addperson').hidden = true;
   renderAll(); save('people');
   say(T('{name} has been added. Now add {name}\'s prescription or medicines.', {name}));
@@ -821,6 +824,43 @@ $('#bkopen').addEventListener('change', async (ev) => {
     status.textContent = T('Backup restored.'); say(T('Backup restored.'));
   } catch (e) { status.textContent = e.message || String(e); say(status.textContent); }
 });
+
+/* ---------- voice for reading aloud: tell people when their language's voice is missing, help download it ---------- */
+const VLANG = Platform.voiceLang || {code: 'en'};
+const VNAME = (window.DDI18N && window.DDI18N.lang && window.DDI18N.lang.name) || 'English';
+const VALT = (() => { const a = VLANG.alt && (window.DDI18N.LANGS || []).find((l) => l.voice === VLANG.alt); return a ? a.name : 'English'; })();
+async function showVoice(open) {
+  const r = await Platform.voiceStatus();
+  $('#voicehint').textContent = r.have === 'own' ? T('Ready') : T('Not on this device');
+  const skip = localStorage.getItem('dd-voice-skip-' + VLANG.code);
+  if (!open && (r.have === 'own' || skip)) return r;
+  const text = $('#vc-text'), steps = $('#vc-steps'), get = $('#vc-get');
+  const li = (a) => a.map((x) => '<li>' + esc(x) + '</li>').join('');
+  if (r.have === 'own') text.textContent = T('Reading aloud in {language} is ready.', {language: VNAME});
+  else if (r.have === 'alt') text.textContent = T('This device has no {language} voice, so reading aloud uses the {other} voice.', {language: VNAME, other: VALT});
+  else text.textContent = T('This device does not have the {language} voice yet, so reading aloud is in English.', {language: VNAME});
+  get.hidden = r.have === 'own' || !r.canInstall;
+  let st = [];
+  if (r.have !== 'own') {
+    if (r.where === 'android') st = [T('Tap Download the voice.'), T('Find {language} in the list and tap the download arrow. Only this one language is downloaded.', {language: VNAME}), T('Come back here and tap Check again.')].concat(r.google ? [] : [T('If {language} is not in the list: in phone Settings, search Text-to-speech and choose Speech Services by Google as the engine. Then try again.', {language: VNAME})]);
+    else if (r.where === 'web-android') st = [T('Open phone Settings and search Text-to-speech.'), T('Choose Speech Services by Google, tap its settings, then Install voice data.'), T('Find {language} and tap the download arrow. Then come back and tap Check again.', {language: VNAME})];
+    else if (r.where === 'windows') st = (r.edge ? [] : [T('Open this website in Microsoft Edge: it has free voices for most Indian languages.')]).concat([T('Or: Windows Settings, then Time and language, then Speech, then Add voices. Add {language}.', {language: VNAME}), T('Close and reopen the app, then tap Check again.')]);
+    else st = [T('Add the {language} voice in your device settings, then tap Check again.', {language: VNAME})];
+  }
+  steps.innerHTML = li(st); steps.hidden = !st.length;
+  $('#voicecard').hidden = false;
+  if (open) $('#voicecard').scrollIntoView({behavior: 'smooth', block: 'start'});
+  return r;
+}
+$('#voicebtn').addEventListener('click', () => { closeMenu(); showVoice(true); });
+$('#vc-get').addEventListener('click', async () => { if (!(await Platform.installVoice())) say(T('Could not open the voice download screen.')); });
+$('#vc-check').addEventListener('click', async () => { const r = await showVoice(true); say(r.have === 'own' ? T('Reading aloud in {language} is ready.', {language: VNAME}) : $('#vc-text').textContent); });
+$('#vc-test').addEventListener('click', () => Platform.speak(T('Hello! This is how I will read your medicines aloud.')));
+$('#vc-later').addEventListener('click', () => { $('#voicecard').hidden = true; localStorage.setItem('dd-voice-skip-' + VLANG.code, '1'); });
+// When a language is chosen the page reloads; check that language's voice once (not before the language is picked).
+if (window.DDI18N && window.DDI18N.chosen && window.DDI18N.chosen()) setTimeout(() => showVoice(false).catch(() => {}), 1200);
+// Coming back from the download screen: check again by itself.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#voicecard').hidden) showVoice(true).catch(() => {}); });
 
 /* ---------- "A new version is ready" (Android and Windows apps; the website updates itself) ---------- */
 (async function checkUpdate() {

@@ -18,6 +18,7 @@
   const TTS = plugin('TextToSpeech');
   const STT = plugin('SpeechRecognition');
   const Notes = plugin('LocalNotifications');
+  const VoiceSetup = plugin('VoiceSetup'); // our own small Android plugin (MainActivity.java)
 
   /* ---------- storage ---------- */
   const store = {
@@ -76,6 +77,52 @@
     }
     await browserSpeak(text);
   }
+  /* ---------- is the voice for the chosen language on this device? ---------- */
+  // have: 'own' (the language's own voice), 'alt' (a close language, e.g. Hindi for Sanskrit) or 'english'.
+  // missing: the phone knows the voice but it isn't downloaded yet (Android). canInstall: we can open the download screen.
+  function webVoices() {
+    return new Promise((done) => {
+      const ss = window.speechSynthesis;
+      if (!ss) return done([]);
+      const now = ss.getVoices() || [];
+      if (now.length) return done(now);
+      const t = setTimeout(() => done(ss.getVoices() || []), 2500);
+      ss.addEventListener('voiceschanged', () => { clearTimeout(t); done(ss.getVoices() || []); }, {once: true});
+    });
+  }
+  async function voiceStatus() {
+    const r = {code: LANG.code, have: 'english', missing: false, canInstall: !!VoiceSetup, google: true,
+      where: native ? 'android' : /Windows/i.test(navigator.userAgent) ? 'windows' : /Android/i.test(navigator.userAgent) ? 'web-android' : 'other',
+      edge: /Edg\//.test(navigator.userAgent)};
+    if (LANG.code === 'en') { r.have = 'own'; return r; }
+    if (TTS) {
+      if (VoiceSetup) {
+        try {
+          const st = await VoiceSetup.status({lang: LANG.voice});
+          r.missing = st.state === 'missing_data'; r.google = st.google !== false;
+          if (st.state === 'ready') { r.have = 'own'; return r; }
+        } catch (e) { /* older app: fall through */ }
+      }
+      for (const [tag, have] of [[LANG.voice, 'own'], [LANG.alt, 'alt']]) {
+        if (!tag) continue;
+        try { if ((await TTS.isLanguageSupported({lang: tag})).supported) { r.have = have; return r; } } catch (e) { /* ignore */ }
+      }
+      return r;
+    }
+    const vs = await webVoices();
+    if (vs.some((v) => sameLang(v.lang, LANG.voice))) r.have = 'own';
+    else if (LANG.alt && vs.some((v) => sameLang(v.lang, LANG.alt))) r.have = 'alt';
+    return r;
+  }
+  async function installVoice() {
+    if (!VoiceSetup) return false;
+    try { await VoiceSetup.install(); return true; } catch (e) { return false; }
+  }
+  async function voiceSettings() {
+    if (!VoiceSetup) return false;
+    try { await VoiceSetup.settings(); return true; } catch (e) { return false; }
+  }
+
   function stopSpeaking() {
     try { if (TTS) TTS.stop().catch(() => {}); } catch (e) { /* ignore */ }
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
@@ -253,6 +300,7 @@
 
   window.Platform = {
     native, plugin, store, speak, stopSpeaking, getDictation, scheduleReminders, notify,
+    voiceStatus, installVoice, voiceSettings, voiceLang: LANG,
     sample, loadAISettings, saveAISettings, testAI, detectServer,
     get aiSettings() { return Object.assign({}, aiCfg); },
     get aiMode() { return effectiveMode(); },

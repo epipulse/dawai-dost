@@ -24,6 +24,7 @@
         <div class="seg"><button type="button" data-theme="auto">Auto</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div>
       </div>
       <button type="button" role="menuitem" id="langbtn" class="mi" aria-label="Language"><span>🌐 Language</span><b id="langname" class="notranslate">English</b></button>
+      <button type="button" role="menuitem" id="voicebtn" class="mi"><span>🔊 Voice for reading aloud</span><small id="voicehint"></small></button>
       <button type="button" role="menuitem" id="aibtn" class="mi"><span>AI settings</span><small id="aihint"></small></button>
       <button type="button" role="menuitem" id="bkbtn" class="mi"><span>Backup</span><small id="bkhint"></small></button>
       <button type="button" role="menuitem" id="helpme" class="mi">How to use</button>
@@ -38,6 +39,17 @@
   <div class="langgrid notranslate" id="langgrid"></div>
   <p class="langnote">Translations are made by a computer and may have mistakes. Medicine names stay as printed on the strip.</p>
   <button class="btn ghost" type="button" id="langclose" hidden>Close</button>
+</section>
+<section class="card update" id="voicecard" hidden>
+  <h2>🔊 <span>Voice for reading aloud</span></h2>
+  <p class="sub" id="vc-text"></p>
+  <ol class="vsteps" id="vc-steps" hidden></ol>
+  <div class="row2">
+    <button class="btn" type="button" id="vc-get" hidden>Download the voice</button>
+    <button class="btn ghost" type="button" id="vc-test">Test the voice</button>
+    <button class="btn ghost" type="button" id="vc-check">Check again</button>
+    <button class="btn ghost" type="button" id="vc-later">Close</button>
+  </div>
 </section>
 <section class="card update" id="update" hidden>
   <h2>A new version is ready: <span id="up-ver"></span></h2>
