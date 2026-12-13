@@ -6,7 +6,7 @@
    To change that, use "AI settings" inside the app, or create the file shown under
    Tray menu > "Open AI config file" (same keys as .env.example). */
 'use strict';
-const {app, BrowserWindow, Tray, Menu, nativeImage, shell} = require('electron');
+const {app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog} = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -58,7 +58,7 @@ function iconPath() { return path.join(__dirname, 'app', 'www', 'icons', 'icon-1
 function createWindow() {
   win = new BrowserWindow({
     width: 520, height: 900, minWidth: 360, title: 'Dawai Dost Care', icon: iconPath(), autoHideMenuBar: true,
-    backgroundColor: '#F6F7F5', webPreferences: {contextIsolation: true, sandbox: true}
+    backgroundColor: '#F6F7F5', webPreferences: {contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js')}
   });
   win.loadURL(baseUrl);
   win.webContents.on('did-finish-load', () => { if (pendingUrl) { const u = pendingUrl; pendingUrl = null; setTimeout(() => handleUrl(u), 1500); } });
@@ -81,6 +81,46 @@ function createTray() {
     tray.on('click', show);
   } catch (e) { tray = null; }
 }
+
+/* Patient backup files (locked with each patient's recovery code; this computer cannot read them).
+   The facility chooses the folder: this PC, an external backup disk, a network drive or a cloud-synced folder. */
+const careSettingsFile = () => path.join(app.getPath('userData'), 'care-settings.json');
+function careSettings() { try { return JSON.parse(fs.readFileSync(careSettingsFile(), 'utf8')); } catch (e) { return {}; } }
+function setCareSettings(o) { fs.mkdirSync(path.dirname(careSettingsFile()), {recursive: true}); fs.writeFileSync(careSettingsFile(), JSON.stringify(o, null, 2)); }
+const KEEP_PER_PATIENT = 5;
+const safe = (s) => String(s || 'patient').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 40) || 'patient';
+function writeBackup(dir, b) {
+  if (!b || typeof b.blob !== 'string' || !b.blob.startsWith('DDB1.') || b.blob.length > 2e6) throw new Error('Not a locked backup');
+  const id = String(b.patientUid || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) + '-' + String(b.personId || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
+  const at = Number(b.at) || Date.now();
+  const stamp = new Date(at).toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const prefix = safe(b.patient) + ' ' + id + ' ';
+  const file = path.join(dir, prefix + stamp + '.ddbackup');
+  fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(file, JSON.stringify({app: 'dawai-care-backup', v: 1, patient: b.patient || '', patientUid: b.patientUid || '', personId: b.personId || '', org: b.org || '', at, blob: b.blob}, null, 1));
+  // keep the newest few per patient
+  const mine = fs.readdirSync(dir).filter((n) => n.startsWith(prefix) && n.endsWith('.ddbackup')).sort().reverse();
+  for (const old of mine.slice(KEEP_PER_PATIENT)) { try { fs.unlinkSync(path.join(dir, old)); } catch (e) { /* in use */ } }
+  return file;
+}
+ipcMain.handle('bk:get-folder', () => careSettings().backupDir || '');
+ipcMain.handle('bk:choose-folder', async () => {
+  const r = await dialog.showOpenDialog(win, {title: 'Folder for patient backups', properties: ['openDirectory', 'createDirectory']});
+  if (r.canceled || !r.filePaths[0]) return '';
+  const dir = path.join(r.filePaths[0], 'Dawai Dost Care backups');
+  fs.mkdirSync(dir, {recursive: true});
+  setCareSettings(Object.assign(careSettings(), {backupDir: dir}));
+  return dir;
+});
+ipcMain.handle('bk:open-folder', () => { const d = careSettings().backupDir; if (d) shell.openPath(d); });
+ipcMain.handle('bk:save', (e, b) => { const d = careSettings().backupDir; return d ? path.basename(writeBackup(d, b)) : ''; });
+ipcMain.handle('bk:copy-all', (e, list) => { const d = careSettings().backupDir; if (!d) return 0; let n = 0; for (const b of list || []) { try { writeBackup(d, b); n++; } catch (err) { /* skip bad one */ } } return n; });
+ipcMain.handle('bk:list', () => {
+  const d = careSettings().backupDir; if (!d || !fs.existsSync(d)) return [];
+  return fs.readdirSync(d).filter((n) => n.endsWith('.ddbackup')).slice(-500).map((n) => {
+    try { const o = JSON.parse(fs.readFileSync(path.join(d, n), 'utf8')); return {file: n, patient: o.patient, at: o.at, blob: o.blob}; } catch (e) { return null; }
+  }).filter(Boolean);
+});
 
 /* Google sign-in: the helper web page sends the browser back to com.dawaidost.care://auth?...#id_token=...
    Windows starts a second copy of the app with that link; we pass it to the open window. */

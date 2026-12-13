@@ -25,6 +25,7 @@
       </div>
       <button type="button" role="menuitem" id="langbtn" class="mi" aria-label="Language"><span>🌐 Language</span><b id="langname" class="notranslate">English</b></button>
       <button type="button" role="menuitem" id="aibtn" class="mi"><span>AI settings</span><small id="aihint"></small></button>
+      <button type="button" role="menuitem" id="bkbtn" class="mi"><span>Backup</span><small id="bkhint"></small></button>
       <button type="button" role="menuitem" id="helpme" class="mi">How to use</button>
     </div>
   </div>
@@ -38,6 +39,50 @@
   <p class="langnote">Translations are made by a computer and may have mistakes. Medicine names stay as printed on the strip.</p>
   <button class="btn ghost" type="button" id="langclose" hidden>Close</button>
 </section>
+<section class="card update" id="update" hidden>
+  <h2>A new version is ready: <span id="up-ver"></span></h2>
+  <p class="sub">Install it over this app. Your medicines, people and log stay.</p>
+  <div class="row2"><a class="btn" id="up-get" href="#" target="_blank" rel="noopener">Download the update</a><button class="btn ghost" type="button" id="up-later">Later</button></div>
+  <p class="note">After it downloads, open the file and tap <b>Update</b> (or <b>Install</b>).</p>
+</section>
+
+<section class="card" id="backupcard" hidden>
+  <div class="hrow"><h2>Backup</h2><button class="btn ghost small" type="button" id="bkclose">Close</button></div>
+  <p class="sub">Keep a copy of everything (people, medicines, reminder times and the log), so nothing is lost if the phone is lost, reset or changed.</p>
+  <div class="sep rcbox">
+    <h3>Your recovery code</h3>
+    <p class="sub">Backups are locked with this code. Write it down and keep it safe, for example with your medical papers. You need it to open a backup on a new phone. Without it, nobody can open your backups, not even us.</p>
+    <p class="rcode notranslate" id="rc-code" translate="no">••••-••••-••••-••••</p>
+    <div class="row2"><button class="btn ghost small" type="button" id="rc-show">Show the code</button><button class="btn ghost small" type="button" id="rc-copy">Copy the code</button></div>
+  </div>
+  <div class="sep">
+    <h3>Backup file</h3>
+    <p class="sub">Save a locked backup file and keep it in Google Drive, WhatsApp (send it to yourself) or email. Do this after big changes.</p>
+    <div class="row2"><button class="btn" type="button" id="bkfile">Save backup file</button>
+    <label class="btn ghost" for="bkopen" style="position:relative">Open backup file<input type="file" id="bkopen" class="hidefile" accept=".ddbackup,.json,.txt,application/json,text/plain"></label></div>
+    <p class="note" id="bkfilestatus" role="status"></p>
+  </div>
+  <div class="sep">
+    <h3>Backup at your hospital or pharmacy</h3>
+    <p class="sub">If a hospital or pharmacy is linked (Step 1), you can let them keep a locked copy for that person. Turn it on next to the hospital's name. They cannot read it. On a new phone, link the same hospital again at the counter and ask them to send the backup back.</p>
+    <p class="note" id="bkfacility"></p>
+  </div>
+  <details class="sep">
+    <summary>Copy as text (older way, not locked)</summary>
+    <p class="sub">Copy everything to move it to another phone or laptop, then paste it there.</p>
+    <div class="row2"><button class="btn ghost small" type="button" id="bkcopy">Copy backup</button><button class="btn ghost small" type="button" id="bkpaste">Restore from backup</button></div>
+    <textarea id="bktext" rows="3" hidden placeholder="Paste the backup text here, then tap Restore again"></textarea>
+  </details>
+</section>
+
+<section class="card consent" id="rc-ask" hidden role="alertdialog" aria-labelledby="rc-ask-h">
+  <h2 id="rc-ask-h">Enter your recovery code</h2>
+  <p id="rc-ask-text"></p>
+  <input type="text" id="rc-input" class="rcinput notranslate" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+  <p class="note bad" id="rc-ask-err" role="alert"></p>
+  <div class="row2"><button class="btn" type="button" id="rc-ok">Restore</button><button class="btn ghost" type="button" id="rc-cancel">Cancel</button></div>
+</section>
+
 <section class="card staff-only" id="staff-home">
   <h2>Dawai Dost Care</h2>
   <p class="aistatus" id="sf-test" hidden>TEST MODE: links use storage in this browser only, not the real service.</p>
@@ -83,6 +128,23 @@
   <h2>Patients</h2>
   <p class="sub">Saved only on this device. A patient shows as linked once they tap <b>Allow</b> on their phone.</p>
   <ul class="cl-list" id="sf-patients"></ul>
+  <div id="sf-restore" class="sep" hidden>
+    <h3>Send a backup to <span id="sf-r-name"></span></h3>
+    <p class="sub">Choose this patient's backup. It is locked: the patient enters their recovery code on their phone to open it. Check it is the same person before sending.</p>
+    <ul class="cl-list" id="sf-r-list"></ul>
+    <button class="btn ghost small" type="button" id="sf-r-close">Close</button>
+  </div>
+  <p class="note" id="sf-pstatus" role="status"></p>
+</section>
+<section class="card staff-only" id="sf-backup-card" hidden>
+  <h2>Patient backups</h2>
+  <p class="sub">Patients who turn on "Keep a locked backup here" send a locked copy of their medicines. You keep it, but cannot read it. When a patient gets a new phone, link them again and tap <b>Send backup</b> next to their name.</p>
+  <div id="sf-folder-box" hidden>
+    <p><b>Also save backup files in:</b> <span id="sf-folder" class="notranslate">(not chosen)</span></p>
+    <p class="sub">Choose a folder on this computer, an external backup hard disk, a network drive, or a folder synced to your cloud (OneDrive, Google Drive for desktop, Dropbox).</p>
+    <div class="row2"><button class="btn ghost small" type="button" id="sf-folder-pick">Choose folder</button><button class="btn ghost small" type="button" id="sf-folder-open">Open folder</button></div>
+  </div>
+  <p class="note" id="sf-bstatus" role="status"></p>
 </section>
 
 <section class="card staff-only" id="sf-team-card" hidden>
@@ -144,12 +206,6 @@
     <input type="text" id="aimodel" placeholder="" autocapitalize="off" autocorrect="off">
   </div>
   <div class="row2"><button class="btn" type="button" id="aisave">Save</button><button class="btn ghost" type="button" id="aitest">Test the AI</button></div>
-  </div>
-  <div class="sep">
-    <h3 style="font-size:18px">Backup</h3>
-    <p class="sub">Copy everything to move it to another phone or laptop, then paste it there.</p>
-    <div class="row2"><button class="btn ghost small" type="button" id="bkcopy">Copy backup</button><button class="btn ghost small" type="button" id="bkpaste">Restore from backup</button></div>
-    <textarea id="bktext" rows="3" hidden placeholder="Paste the backup text here, then tap Restore again"></textarea>
   </div>
 </section>
 
@@ -352,6 +408,8 @@
 <script src="js/cloud.js"></script>
 <script src="js/ai-providers.js"></script>
 <script src="js/platform.js"></script>
+<script src="js/version.js"></script>
+<script src="js/backup.js"></script>
 <script src="js/app.js"></script>
 <script src="js/carelink.js"></script>
 <script src="js/carelink-ui.js"></script>

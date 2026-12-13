@@ -101,7 +101,7 @@
   const savePatient = () => Platform.store.set(K_PATIENT, pstate);
 
   async function startPatient() {
-    pstate = Object.assign({links: [], pending: [], codes: {}, messages: []}, (await Platform.store.get(K_PATIENT)) || {});
+    pstate = Object.assign({links: [], pending: [], codes: {}, messages: [], sent: {}}, (await Platform.store.get(K_PATIENT)) || {});
     if (!Cloud.available) return {state: 'off'};
     await Cloud.init();
     me = Cloud.auth.user();
@@ -145,6 +145,16 @@
     if (!pstate.links.some((l) => l.orgId === env.orgId)) return;
     const devs = await orgDevices(env.orgId).catch(() => []);
     if (!devs.some((d) => d.pk === env.fromKey)) return;
+    if (env.type === 'backup_restore') {
+      const body = env.body || {};
+      if (typeof body.blob !== 'string' || body.blob.length > 2e6) return;
+      const link = pstate.links.find((l) => l.orgId === env.orgId && l.personId === body.personId) || pstate.links.find((l) => l.orgId === env.orgId);
+      pstate.restores = (pstate.restores || []).filter((r) => r.id !== env.id).concat({id: env.id, orgId: env.orgId, orgName: link ? link.orgName : '',
+        personId: link ? link.personId : '', name: String(body.name || '').slice(0, 80), backupAt: body.at || 0, blob: body.blob, at: Date.now()}).slice(-3);
+      await savePatient();
+      emit('restore_offer', env);
+      return;
+    }
     pstate.messages.push({id: env.id, type: env.type, orgId: env.orgId, body: env.body, sentAt: env.sentAt, at: Date.now()});
     pstate.messages = pstate.messages.slice(-500);
     await savePatient();
@@ -167,6 +177,7 @@
     emit('linked', link);
     return link;
   }
+  async function dropRestore(id) { pstate.restores = (pstate.restores || []).filter((r) => r.id !== id); await savePatient(); }
   async function declinePair(reqId) {
     const req = pstate.pending.find((p) => p.id === reqId);
     pstate.pending = pstate.pending.filter((p) => p.id !== reqId);
@@ -178,6 +189,7 @@
     if (!link) return;
     try { await sendToOrg(orgId, 'unpair', {personId}); } catch (e) { /* offline: still unlink here */ }
     pstate.links = pstate.links.filter((l) => l !== link);
+    delete pstate.sent[orgId + '|' + personId];
     await savePatient();
     if (!pstate.links.some((l) => l.orgId === orgId)) { // no one else on this phone uses that organisation
       await Cloud.del('orgs/' + orgId + '/patients/' + me.uid).catch(() => {});
@@ -185,6 +197,39 @@
     }
     emit('unlinked', link);
   }
+  /* ----- patient: locked backups kept at a linked organisation ----- */
+  pstate.sent = pstate.sent || {};
+  /** Turn "keep a backup here" on or off for one person's link. */
+  async function setBackup(orgId, personId, on) {
+    const link = pstate.links.find((l) => l.orgId === orgId && l.personId === personId);
+    if (!link) return;
+    link.backup = !!on;
+    if (!on) delete pstate.sent[orgId + '|' + personId];
+    await savePatient();
+    if (on) await backupNow(true);
+  }
+  let backupBusy = null;
+  /** Send each switched-on link a locked copy of that person, if it changed (or once a week anyway). */
+  function backupNow(force) {
+    if (backupBusy) return backupBusy;
+    backupBusy = (async () => {
+      const App = window.DDApp, B = window.DDBackup;
+      if (!App || !B || !me) return 0;
+      let n = 0;
+      for (const link of pstate.links.filter((l) => l.backup)) {
+        const data = App.exportPerson(link.personId); if (!data) continue;
+        const k = link.orgId + '|' + link.personId, h = B.hash(JSON.stringify(data)), last = pstate.sent[k] || {};
+        if (!force && last.h === h && Date.now() - (last.at || 0) < 7 * 864e5) continue;
+        const blob = await B.lock(data, await App.recoveryCode(true));
+        await sendToOrg(link.orgId, 'backup', {personId: link.personId, blob, at: Date.now()});
+        pstate.sent[k] = {h, at: Date.now()}; link.backupAt = Date.now(); n++;
+      }
+      if (n) { await savePatient(); emit('backup_sent', n); }
+      return n;
+    })().finally(() => { backupBusy = null; });
+    return backupBusy;
+  }
+
   /** Patient -> every device of a linked organisation. */
   async function sendToOrg(orgId, type, body) {
     const devs = await orgDevices(orgId);
@@ -278,6 +323,19 @@
       return;
     }
     if (!rec.pk || rec.pk !== env.fromKey) return; // only the linked patient's own key
+    if (env.type === 'backup') {
+      if (typeof body.blob !== 'string' || body.blob.length > 2e6) return;
+      const at = Number(body.at) || Date.now();
+      rec.backups = [{at, blob: body.blob, size: body.blob.length}].concat((rec.backups || []).filter((b) => b.at !== at)).slice(0, 3);
+      rec.lastBackupAt = at;
+      await patients.put(rec);
+      if (window.DDDesktop && window.DDDesktop.saveBackup) {
+        window.DDDesktop.saveBackup({patient: rec.name, patientUid: rec.patientUid, personId: rec.personId, org: membership && membership.org.name, at, blob: body.blob})
+          .catch((e) => emit('status', {bad: true, text: 'Backup folder: ' + e.message}));
+      }
+      emit('patients'); emit('backup', rec);
+      return;
+    }
     if (env.type === 'unpair') { rec.status = 'unlinked'; rec.unlinkedAt = Date.now(); await patients.put(rec); emit('patients'); return; }
     rec.messages = (rec.messages || []).concat({id: env.id, type: env.type, body, sentAt: env.sentAt, at: Date.now()}).slice(-1000);
     rec.lastHeard = Date.now();
@@ -289,6 +347,22 @@
     if (!membership) throw err(T('Sign in first.'), 'not_signed_in');
     if (rec.status !== 'linked') throw err(T('This patient is not linked.'), 'not_linked');
     await sendTo(rec.patientUid, rec.pk, 'msg', membership.orgId, type, Object.assign({personId: rec.personId}, body));
+  }
+
+  /** Every backup this device knows: stored with patients, plus files in the Windows backup folder. */
+  async function allBackups() {
+    const list = [];
+    for (const r of await patients.all()) for (const b of r.backups || []) list.push({key: r.key + '@' + b.at, name: r.name, at: b.at, blob: b.blob, from: 'device'});
+    if (window.DDDesktop && window.DDDesktop.listBackups) {
+      try {
+        for (const x of await window.DDDesktop.listBackups()) if (x && typeof x.blob === 'string' && !list.some((y) => y.blob === x.blob)) list.push({key: 'file:' + x.file, name: x.patient || x.file, at: x.at || 0, blob: x.blob, from: 'folder'});
+      } catch (e) { /* folder not available */ }
+    }
+    return list.sort((a, b) => (a.name || '').localeCompare(b.name || '') || b.at - a.at);
+  }
+  /** Send a stored (locked) backup to a linked patient's new phone. */
+  async function sendBackup(rec, backup) {
+    await sendToPatient(rec, 'backup_restore', {blob: backup.blob, at: backup.at, name: backup.name});
   }
 
   /* ----- managers: the organisation's team ----- */
@@ -322,12 +396,13 @@
     get keys() { return keys; },
     get me() { return me; },
     // patient
-    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg,
+    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg, setBackup, backupNow, dropRestore,
+    get restores() { return (pstate.restores || []).slice(); },
     get links() { return pstate.links.slice(); },
     get pending() { return pstate.pending.slice(); },
     get messages() { return pstate.messages.slice(); },
     // staff
-    startStaff, signInWithIdToken, signInPopup, signOut, useThisDevice, scanned, sendToPatient, patients,
+    startStaff, signInWithIdToken, signInPopup, signOut, useThisDevice, scanned, sendToPatient, patients, allBackups, sendBackup,
     get membership() { return membership; },
     listMembers, addMember, removeMember
   };

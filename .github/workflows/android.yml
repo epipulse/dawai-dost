@@ -20,6 +20,14 @@ jobs:
       VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('1.0.{0}', github.run_number) }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
+      # A release built with a throwaway debug key can't update over itself,
+      # so people would have to uninstall and lose their data. Refuse that.
+      - name: Releases must be signed with the real key
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_KEY != 'true'
+        run: |
+          echo "::error::Add the ANDROID_KEYSTORE_* and ANDROID_KEY_* secrets before tagging a release (see LAUNCH.md)."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -39,6 +47,10 @@ jobs:
           npm run check
           npm test
           npm run vendor
+
+      - name: Version for the in-app update check (release builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "window.DD_VERSION = '${VERSION_NAME#v}';" > www/js/version.js
 
       - name: Copy the web app into the Android project
         run: npx cap sync android

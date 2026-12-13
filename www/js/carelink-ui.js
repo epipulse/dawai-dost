@@ -25,7 +25,9 @@
       const mine = CL.links.filter((l) => l.personId === p.id);
       $('#cl-links').innerHTML = mine.length ? mine.map((l) =>
         '<li><span><b>' + esc(l.orgName) + '</b><small>' + esc([l.orgType, l.orgCity].filter(Boolean).join(' · ')) + ' · ' + esc(l.linkedBy ? T('linked {date} by {name}', {date: fmtDate(l.linkedAt), name: l.linkedBy}) : T('linked {date}', {date: fmtDate(l.linkedAt)})) + '</small></span>' +
-        '<button type="button" class="btn ghost small" data-unlink="' + esc(l.orgId) + '">' + esc(T('Unlink')) + '</button></li>').join('')
+        '<button type="button" class="btn ghost small" data-unlink="' + esc(l.orgId) + '">' + esc(T('Unlink')) + '</button>' +
+        '<label class="bktick"><input type="checkbox" data-bk="' + esc(l.orgId) + '"' + (l.backup ? ' checked' : '') + '> ' + esc(T('Keep a locked backup here')) +
+        (l.backup && l.backupAt ? ' <small>(' + esc(T('last: {date}', {date: fmtDate(l.backupAt)})) + ')</small>' : '') + '</label></li>').join('')
         : '<li class="empty">' + esc(T('Not linked to any hospital or pharmacy yet.')) + '</li>';
       const req = CL.pending.find((r) => r.personId === p.id) || CL.pending[0];
       showConsent(req);
@@ -73,6 +75,42 @@
       current = null;
     }
 
+    $('#cl-links').addEventListener('change', async (ev) => {
+      const box = ev.target.closest('[data-bk]'); if (!box) return;
+      const link = CL.links.find((l) => l.orgId === box.dataset.bk && l.personId === App.current().id); if (!link) return;
+      box.disabled = true;
+      try {
+        await CL.setBackup(link.orgId, link.personId, box.checked);
+        if (box.checked) { status(T('{org} now keeps a locked backup of {name}. Keep your recovery code safe: Settings → Backup.', {org: link.orgName, name: App.current().name})); App.say(T('Backup turned on. Your recovery code is in Settings, Backup. Please write it down.')); }
+        else status(T('Backup at {org} turned off.', {org: link.orgName}));
+      } catch (e) { box.checked = !box.checked; status(T('Could not send the backup: {error}', {error: friendly(e)}), true); }
+      box.disabled = false;
+      renderLinks();
+    });
+    // Send changes automatically, a little after the last edit.
+    let bkTimer = null;
+    App.onRender(() => {
+      if (!CL.links.some((l) => l.backup)) return;
+      clearTimeout(bkTimer); bkTimer = setTimeout(() => CL.backupNow(false).catch(() => {}), 45000);
+    });
+    // A backup sent back by the hospital (new phone): ask for the recovery code, then restore.
+    let offering = false;
+    async function offerRestore() {
+      const r = CL.restores[0]; if (!r || offering) return;
+      offering = true;
+      const target = App.personById(r.personId) || App.current();
+      const when = r.backupAt ? fmtDate(r.backupAt) : '';
+      const d = await App.askCodeAndUnlock(r.blob, T('{org} sent back a backup of {name} from {date}. Type your recovery code to put it on this phone. It replaces what is saved for {current}.',
+        {org: r.orgName || T('Your hospital'), name: r.name || T('this person'), date: when, current: target.name}));
+      try {
+        if (d) { App.restorePerson(target.id, d); status(T('Restored {name} from {org}.', {name: target.name, org: r.orgName})); App.say(T('Backup restored.')); }
+      } catch (e) { status(friendly(e), true); }
+      await CL.dropRestore(r.id);
+      offering = false;
+      if (CL.restores.length) offerRestore();
+    }
+    CL.on('restore_offer', offerRestore);
+    CL.on('backup_sent', renderLinks);
     $('#cl-link').addEventListener('click', openQR);
     $('#cl-qrclose').addEventListener('click', () => closeQR(false));
     $('#cl-links').addEventListener('click', async (ev) => {
@@ -104,6 +142,7 @@
       $('#cl-off').hidden = r.state !== 'off';
       $('#cl-on').hidden = r.state !== 'ready';
       renderLinks();
+      if (r.state === 'ready') { offerRestore(); CL.backupNow(false).catch(() => {}); }
     }).catch((e) => { $('#cl-off').hidden = false; $('#cl-off').textContent = T('Hospital links could not start: {error}', {error: friendly(e)}); });
   }
 
@@ -119,6 +158,8 @@
       const ready = r.state === 'ready';
       $('#sf-scan-card').hidden = !ready; $('#sf-patients-card').hidden = !ready;
       $('#sf-team-card').hidden = !ready;
+      $('#sf-backup-card').hidden = !ready;
+      if (ready) showFolder();
       $('#sf-addform').hidden = !(ready && r.membership.role === 'manager');
       if (r.state === 'not_member') $('#sf-notmember-text').textContent = T('{email} is not approved for Dawai Dost Care. Ask your organisation\'s manager or the Dawai Dost admin to add this email.', {email: r.email || T('This account')});
       if (ready) {
@@ -206,11 +247,50 @@
       const list = (await CL.patients.all()).sort((a, b) => (b.linkedAt || b.requestedAt || 0) - (a.linkedAt || a.requestedAt || 0));
       $('#sf-patients').innerHTML = list.length ? list.map((p) =>
         '<li><span><b>' + esc(p.name || T('Patient')) + '</b><small>' + esc(STATUS[p.status] || p.status || '') +
-        (p.linkedAt ? ' · ' + esc(fmtDate(p.linkedAt)) : '') + (p.linkedBy ? ' · ' + esc(T('by {name}', {name: p.linkedBy})) : '') + '</small></span>' +
+        (p.linkedAt ? ' · ' + esc(fmtDate(p.linkedAt)) : '') + (p.linkedBy ? ' · ' + esc(T('by {name}', {name: p.linkedBy})) : '') +
+        (p.lastBackupAt ? ' · ' + esc(T('backup {date}', {date: fmtDate(p.lastBackupAt)})) : '') + '</small></span>' +
+        (p.status === 'linked' ? '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') +
         '<span class="pill ' + esc(p.status || '') + '">' + esc(p.status === 'linked' ? '✓' : p.status === 'pending' ? '…' : '×') + '</span></li>').join('')
         : '<li class="empty">' + esc(T('No patients yet. Scan a patient\'s QR code to link them.')) + '</li>';
     }
     CL.on('patients', renderPatients);
+    let restoreFor = null, restoreList = [];
+    const pstatus = (t, bad) => { $('#sf-pstatus').textContent = t || ''; $('#sf-pstatus').classList.toggle('bad', !!bad); };
+    $('#sf-patients').addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-sendbk]'); if (!b) return;
+      restoreFor = await CL.patients.get(b.dataset.sendbk); if (!restoreFor) return;
+      restoreList = await CL.allBackups();
+      $('#sf-r-name').textContent = restoreFor.name || T('Patient');
+      $('#sf-r-list').innerHTML = restoreList.length ? restoreList.map((x, i) => '<li><span><b>' + esc(x.name) + '</b><small>' + esc(fmtDate(x.at)) +
+        (x.from === 'folder' ? ' · ' + esc(T('from the backup folder')) : '') + '</small></span><button type="button" class="btn small" data-bi="' + i + '">' + esc(T('Send')) + '</button></li>').join('')
+        : '<li class="empty">' + esc(T('No backups yet. Patients turn on "Keep a locked backup here" on their phone.')) + '</li>';
+      $('#sf-restore').hidden = false; $('#sf-restore').scrollIntoView({behavior: 'smooth', block: 'center'});
+    });
+    $('#sf-r-list').addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-bi]'); if (!b || !restoreFor) return;
+      const x = restoreList[+b.dataset.bi]; b.disabled = true;
+      try { await CL.sendBackup(restoreFor, x); pstatus(T('Backup sent to {name}. They will be asked for their recovery code.', {name: restoreFor.name})); $('#sf-restore').hidden = true; }
+      catch (e) { pstatus(friendly(e), true); b.disabled = false; }
+    });
+    $('#sf-r-close').addEventListener('click', () => { $('#sf-restore').hidden = true; });
+    // Windows app: also keep backup files in a folder the facility chooses (backup disk, network drive, cloud folder).
+    const Desk = window.DDDesktop;
+    async function showFolder() {
+      if (!Desk) return;
+      $('#sf-folder-box').hidden = false;
+      const dir = await Desk.getFolder().catch(() => '');
+      $('#sf-folder').textContent = dir || T('(not chosen)');
+      $('#sf-folder-open').hidden = !dir;
+    }
+    if (Desk) {
+      $('#sf-folder-pick').addEventListener('click', async () => {
+        try { const dir = await Desk.chooseFolder(); if (dir) { const n = await Desk.copyAll(await CL.patients.all()); $('#sf-bstatus').textContent = T('Saving backups in {folder}. {n} saved now.', {folder: dir, n}); } }
+        catch (e) { $('#sf-bstatus').textContent = friendly(e); }
+        showFolder();
+      });
+      $('#sf-folder-open').addEventListener('click', () => Desk.openFolder());
+    }
+    CL.on('backup', (rec) => { $('#sf-bstatus').textContent = T('Backup received from {name}.', {name: rec.name}); });
     CL.on('linked', (rec) => { const r = $('#sf-scanres'); r.hidden = false; r.classList.remove('bad'); r.textContent = T('{name} allowed the link.', {name: rec.name || T('The patient')}); });
 
     /* ----- team ----- */

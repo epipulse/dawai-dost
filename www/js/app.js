@@ -696,6 +696,154 @@ $('#bkpaste').addEventListener('click', async () => {
   } catch (e) { say(T('That text is not a Dawai Dost backup.')); box.placeholder = T('That was not a Dawai Dost backup. Paste the copied text here.'); }
 });
 
+/* ---------- backups locked with the recovery code (js/backup.js) ---------- */
+const Bk = window.DDBackup, K_BACKUP = 'dawai-backup';
+let bk = {code: '', fileAt: 0};
+const bkReady = Platform.store.get(K_BACKUP).then((v) => { if (v && typeof v === 'object') bk = Object.assign(bk, v); }).catch(() => {});
+const saveBk = () => Platform.store.set(K_BACKUP, bk).catch(() => {});
+/** This phone's recovery code; made the first time it is needed. */
+async function recoveryCode(create) {
+  await bkReady;
+  if (!bk.code && create) { bk.code = Bk.makeCode(); await saveBk(); }
+  return bk.code;
+}
+async function adoptCode(code) { await bkReady; bk.code = Bk.showCode(code); await saveBk(); showCodeBox(false); }
+const exportAll = () => ({app: 'dawai-dost', v: 2, people: st.people, days: st.days, voice: st.voice, at: Date.now()});
+/** One person and their log, for the hospital backup. */
+function exportPerson(pid) {
+  const p = personById(pid); if (!p) return null;
+  const days = {};
+  for (const [d, v] of Object.entries(st.days)) if (v[pid]) days[d] = v[pid];
+  return {app: 'dawai-dost', v: 2, kind: 'person', person: {name: p.name, relation: p.relation || '', meds: p.meds, times: p.times}, days};
+}
+/** Put a backed-up person into the person "targetPid" on this phone (their hospital link stays). */
+function restorePerson(targetPid, d) {
+  const p = personById(targetPid);
+  if (!p || !d || d.app !== 'dawai-dost' || !d.person) throw Object.assign(new Error(T('This is not a Dawai Dost backup.')), {code: 'bad_backup'});
+  Object.assign(p, {name: String(d.person.name || p.name), relation: REL.some((r) => r[0] === d.person.relation) ? d.person.relation : (p.relation || ''),
+    meds: cleanMeds(d.person.meds), times: cleanTimes(d.person.times)});
+  for (const [date, lg] of Object.entries(d.days || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !lg || typeof lg !== 'object') continue;
+    st.days[date] = st.days[date] || {};
+    const cur = st.days[date][targetPid] || {taken: {}, reminded: {}};
+    st.days[date][targetPid] = {taken: Object.assign({}, lg.taken || {}, cur.taken), reminded: Object.assign({}, lg.reminded || {}, cur.reminded)};
+  }
+  save('people'); save('log'); renderAll();
+  return p;
+}
+/** Ask for the recovery code. Resolves with an unlocked value, or null if cancelled. */
+function askCodeAndUnlock(text, message) {
+  const box = $('#rc-ask'), inp = $('#rc-input'), errEl = $('#rc-ask-err');
+  return new Promise((resolve) => {
+    $('#rc-ask-text').textContent = message; errEl.textContent = ''; inp.value = '';
+    box.hidden = false; box.scrollIntoView({behavior: 'smooth', block: 'center'}); inp.focus();
+    say(message);
+    const done = (v) => { box.hidden = true; $('#rc-ok').onclick = null; $('#rc-cancel').onclick = null; resolve(v); };
+    $('#rc-cancel').onclick = () => done(null);
+    $('#rc-ok').onclick = async () => {
+      const code = inp.value;
+      if (!Bk.validCode(code)) { errEl.textContent = T('The code has 16 letters and numbers, like ABCD-EFGH-JKMN-PQRS.'); return; }
+      $('#rc-ok').disabled = true; errEl.textContent = T('Opening…');
+      try { const v = await Bk.unlock(text, code); await adoptCode(code); done(v); }
+      catch (e) { errEl.textContent = e.code === 'wrong_code' ? T('That code does not open this backup. Check it and try again.') : T('This backup is damaged.'); say(errEl.textContent); }
+      $('#rc-ok').disabled = false;
+    };
+  });
+}
+function showCodeBox(reveal) {
+  $('#rc-code').textContent = reveal && bk.code ? bk.code : (bk.code ? '••••-••••-••••-••••' : T('Not made yet'));
+  $('#rc-show').textContent = reveal ? T('Hide the code') : T('Show the code');
+  $('#rc-show').dataset.on = reveal ? '1' : '';
+}
+function bkHint() {
+  const old = !bk.fileAt || Date.now() - bk.fileAt > 30 * 864e5;
+  $('#bkhint').textContent = old ? T('Not saved recently') : '';
+  $('#bkfilestatus').textContent = bk.fileAt ? T('Last backup file: {date}', {date: dateText(new Date(bk.fileAt), {day: 'numeric', month: 'short', year: 'numeric'})}) : '';
+}
+bkReady.then(bkHint);
+$('#bkbtn').addEventListener('click', async () => {
+  await recoveryCode(true);
+  showCodeBox(false); bkHint();
+  const links = (window.CareLink && window.CareLink.links) || [];
+  const on = links.filter((l) => l.backup);
+  $('#bkfacility').textContent = on.length ? T('Kept at: {list}', {list: andList(on.map((l) => l.orgName + ' (' + ((personById(l.personId) || {}).name || '') + ')'))}) : T('Not turned on for any hospital yet.');
+  $('#backupcard').hidden = false; $('#backupcard').scrollIntoView({behavior: 'smooth', block: 'start'});
+  say(T('Backup. Save a backup file and keep it in Google Drive or WhatsApp. Keep your recovery code safe.'));
+});
+$('#bkclose').addEventListener('click', () => { $('#backupcard').hidden = true; });
+$('#rc-show').addEventListener('click', async () => { await recoveryCode(true); showCodeBox(!$('#rc-show').dataset.on); });
+$('#rc-copy').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget, code = await recoveryCode(true);
+  try { await navigator.clipboard.writeText(code); btn.textContent = T('✓ Copied'); } catch (e) { showCodeBox(true); }
+});
+/** Save text as a file: share sheet on phones (Drive, WhatsApp, email…), a normal download elsewhere. */
+async function saveFile(name, text) {
+  const FS = Platform.plugin && Platform.plugin('Filesystem'), Share = Platform.plugin && Platform.plugin('Share');
+  if (Platform.native && FS && Share) {
+    const r = await FS.writeFile({path: name, data: text, directory: 'CACHE', encoding: 'utf8'});
+    await Share.share({title: T('Dawai Dost backup'), files: [r.uri], dialogTitle: T('Save the backup to…')});
+    return 'shared';
+  }
+  const blob = new Blob([text], {type: 'application/octet-stream'});
+  try {
+    const file = new File([blob], name, {type: 'application/octet-stream'});
+    if (!/Electron/i.test(navigator.userAgent) && /Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files: [file]})) {
+      await navigator.share({files: [file], title: T('Dawai Dost backup')}); return 'shared';
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return 'downloaded';
+}
+$('#bkfile').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget; btn.disabled = true;
+  try {
+    const text = await Bk.lock(exportAll(), await recoveryCode(true));
+    const how = await saveFile('dawai-dost-backup-' + today() + '.ddbackup', text);
+    if (how !== 'cancelled') { bk.fileAt = Date.now(); await saveBk(); bkHint(); say(T('Backup file made. Keep it in Google Drive or WhatsApp, and keep your recovery code safe.')); }
+  } catch (e) { $('#bkfilestatus').textContent = T('Could not make the backup file: {error}', {error: e.message || e}); }
+  btn.disabled = false;
+});
+$('#bkopen').addEventListener('change', async (ev) => {
+  const file = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!file) return;
+  const status = $('#bkfilestatus');
+  try {
+    const text = (await file.text()).trim();
+    let d;
+    if (Bk.isLocked(text)) { d = await askCodeAndUnlock(text, T('This backup file is locked. Type the recovery code that was shown when it was made.')); if (!d) return; }
+    else d = JSON.parse(text);
+    if (!d || d.app !== 'dawai-dost') throw new Error(T('This is not a Dawai Dost backup.'));
+    if (d.kind === 'person') { restorePerson(P().id, d); status.textContent = T('Restored {name}.', {name: P().name}); say(status.textContent); return; }
+    if (!Array.isArray(d.people) || !d.people.length) throw new Error(T('This is not a Dawai Dost backup.'));
+    if (!confirm(T('Replace everything on this phone with this backup ({n} people)?', {n: d.people.length}))) return;
+    applyLoaded({people: d.people, voice: d.voice, active: d.people[0].id}, {days: d.days});
+    save('people'); save('log'); renderAll();
+    status.textContent = T('Backup restored.'); say(T('Backup restored.'));
+  } catch (e) { status.textContent = e.message || String(e); say(status.textContent); }
+});
+
+/* ---------- "A new version is ready" (Android and Windows apps; the website updates itself) ---------- */
+(async function checkUpdate() {
+  const inApp = Platform.native || /Electron/i.test(navigator.userAgent), cur = window.DD_VERSION;
+  if (!inApp || !cur) return;
+  try {
+    const skip = JSON.parse(localStorage.getItem('dd-update-later') || '{}');
+    const res = await fetch('https://api.github.com/repos/epipulse/dawai-dost/releases/latest', {headers: {Accept: 'application/vnd.github+json'}});
+    if (!res.ok) return;
+    const tag = String((await res.json()).tag_name || '');
+    const num = (v) => (/(\d+)\.(\d+)\.(\d+)/.exec(v) || [0, 0, 0, 0]).slice(1).map(Number);
+    const [a, b] = [num(tag), num(cur)];
+    const newer = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    if (newer <= 0 || (skip.v === tag && Date.now() - skip.at < 3 * 864e5)) return;
+    const staff = window.DDMode && window.DDMode.isStaff;
+    const file = /Electron/i.test(navigator.userAgent) ? 'DawaiDostCare-Setup.exe' : staff ? 'DawaiDostCare.apk' : 'DawaiDost.apk';
+    $('#up-ver').textContent = tag;
+    $('#up-get').href = 'https://github.com/epipulse/dawai-dost/releases/latest/download/' + file;
+    $('#update').hidden = false;
+    $('#up-later').onclick = () => { $('#update').hidden = true; localStorage.setItem('dd-update-later', JSON.stringify({v: tag, at: Date.now()})); };
+  } catch (e) { /* offline: try next time */ }
+})();
+
 /* ---------- three steps ---------- */
 const PAGES = ['person', 'medicines', 'today-page'];
 const PAGE_WORDS = {
@@ -760,6 +908,7 @@ renderAll();
 /* ---------- for js/carelink-ui.js (hospital links) ---------- */
 window.DDApp = {
   get people() { return st.people; }, current: P, personById, renderAll, say, esc,
+  recoveryCode, exportPerson, restorePerson, askCodeAndUnlock, dateText,
   savePeople: () => save('people'), onRender: (fn) => renderHooks.push(fn)
 };
 

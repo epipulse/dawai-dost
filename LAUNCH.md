@@ -52,11 +52,13 @@ For every later release, follow **D. Releasing an update**.
    - Both builds take about 10 minutes.
    - The download buttons and the admin page's invite messages always point at the newest release.
    - Users install over the old app, and their data stays, **as long as the signing doesn't change** (see Optional).
+   - A tag build **stops with an error** if the signing secrets are missing, so an unsigned release can't go out by mistake.
+   - The tag sets the version of every app. The apps compare their version with the newest release and show an **Update available** card.
 
 ## Optional
 
 - **Render server** (only if you want to give people an address and token instead of their own key): see README section 3c.
-- **Signed APK:** see README section 7. Decide this **before** sharing widely. A phone with the unsigned (debug) build must uninstall it before it can install a signed build, and uninstalling erases the app's data.
+- **Signed APK (required for releases from v1.1.0):** a keystore was made at `C:\Users\HP\DawaiDost-signing\`. `README-SECRETS.txt` there lists the four secrets to add under **Settings → Secrets and variables → Actions**. Back up that folder somewhere safe and offline. See also README section 7. Decide this **before** sharing widely. A phone with the unsigned (debug) build must uninstall it before it can install a signed build, and uninstalling erases the app's data.
   - **Care app:** v1.1.0 is its first release, so sign it from the start. Once the four `ANDROID_KEYSTORE…` secrets are set, the same tag builds signed `DawaiDost.apk` and `DawaiDostCare.apk` automatically.
   - Keep the keystore file and its passwords safe. Losing them means no update can ever install over the old app again.
 

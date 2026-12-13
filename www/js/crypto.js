@@ -16,7 +16,7 @@
   const VERSION = 1;
   /** Largest packet (JSON text) we send in one piece. Fits the relay limit and keeps shared files small. */
   const MAX_PACKET_BYTES = 8 * 1024;
-  const TYPES = ['pair_request', 'pair_accept', 'unpair', 'reminder', 'update', 'cancel', 'ack', 'done',
+  const TYPES = ['pair_request', 'backup', 'backup_restore', 'pair_accept', 'unpair', 'reminder', 'update', 'cancel', 'ack', 'done',
     'refill_request', 'reschedule_request', 'prescription', 'adherence', 'reading', 'test_result'];
 
   /* ---------- bytes <-> text ---------- */
