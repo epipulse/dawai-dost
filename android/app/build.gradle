@@ -29,6 +29,22 @@ android {
             }
         }
     }
+    // Two apps from one project:
+    //   patient -> Dawai Dost       (com.dawaidost.app, unchanged so existing installs update normally)
+    //   care    -> Dawai Dost Care  (com.dawaidost.care, hospital / pharmacy staff)
+    // The care flavor overrides app names (src/care/res) and www/js/build-config.js (src/care/assets),
+    // so a single "npx cap sync" serves both.
+    flavorDimensions = ["app"]
+    productFlavors {
+        patient {
+            dimension "app"
+            applicationId "com.dawaidost.app"
+        }
+        care {
+            dimension "app"
+            applicationId "com.dawaidost.care"
+        }
+    }
     buildTypes {
         release {
             if (ks) signingConfig signingConfigs.release

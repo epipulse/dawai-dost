@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Dawai Dost Care: overrides the patient app's names for the "care" flavor. -->
+<resources>
+    <string name="app_name">Dawai Dost Care</string>
+    <string name="title_activity_main">Dawai Dost Care</string>
+    <string name="package_name">com.dawaidost.care</string>
+    <string name="custom_url_scheme">com.dawaidost.care</string>
+</resources>

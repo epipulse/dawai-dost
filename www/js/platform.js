@@ -235,7 +235,7 @@
   }
 
   window.Platform = {
-    native, store, speak, stopSpeaking, getDictation, scheduleReminders, notify,
+    native, plugin, store, speak, stopSpeaking, getDictation, scheduleReminders, notify,
     sample, loadAISettings, saveAISettings, testAI, detectServer,
     get aiSettings() { return Object.assign({}, aiCfg); },
     get aiMode() { return effectiveMode(); },

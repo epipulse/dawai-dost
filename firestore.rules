@@ -1,0 +1,128 @@
+rules_version = '2';
+// Dawai Dost Care Link security rules.
+// __ADMIN_EMAILS__ is replaced by the "Firebase rules" GitHub workflow with the ADMIN_EMAIL secret
+// (for example ['you@gmail.com']). To paste by hand in the Firebase console, replace it yourself.
+//
+// What these rules guarantee:
+// - Only the admin can create organisations. Only the admin or that organisation's managers can add members.
+// - Only signed-in, approved members (Google account, verified email) can register a staff device.
+// - A clinic can message a patient only after scanning the patient's QR (one-time code) or after the patient
+//   allowed that organisation. A patient can message only organisations they allowed.
+// - Each inbox can be read and emptied only by its owner. Messages are size-limited ciphertext.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function verified() { return signedIn() && request.auth.token.get('email_verified', false) == true; }
+    function isAdmin() { return verified() && myEmail() in __ADMIN_EMAILS__; }
+    function memberDoc() { return get(/databases/$(db)/documents/members/$(myEmail())).data; }
+    function isMember(orgId) {
+      return verified() && exists(/databases/$(db)/documents/members/$(myEmail()))
+        && memberDoc().orgId == orgId && memberDoc().active == true;
+    }
+    function isManager(orgId) { return isMember(orgId) && memberDoc().role == 'manager'; }
+    function isDevice(orgId, uid) { return exists(/databases/$(db)/documents/orgs/$(orgId)/devices/$(uid)); }
+    function orgActive(orgId) { return get(/databases/$(db)/documents/orgs/$(orgId)).data.get('active', true) == true; }
+
+    // ---------------- organisations ----------------
+    match /orgs/{orgId} {
+      allow read: if signedIn();                       // name / type / city shown on the patient's consent screen
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'type', 'city', 'active', 'createdAt', 'createdBy'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120;
+      allow delete: if isAdmin();
+
+      // Public keys of staff devices (patients encrypt to these).
+      match /devices/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isMember(orgId) && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pk', 'at'])
+          && request.resource.data.pk is string && request.resource.data.pk.size() == 44;
+        allow delete: if (isMember(orgId) && request.auth.uid == uid) || isManager(orgId) || isAdmin();
+      }
+      // Which member owns which device (so a manager can remove a person's devices). Members only.
+      match /deviceOwners/{uid} {
+        allow read: if isMember(orgId) || isAdmin();
+        allow create, update: if isMember(orgId) && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['email', 'name', 'at']) && request.resource.data.email == myEmail();
+        allow delete: if (isMember(orgId) && request.auth.uid == uid) || isManager(orgId) || isAdmin();
+      }
+      // A patient phone that allowed this organisation. Holds no personal data.
+      match /patients/{patientUid} {
+        allow read: if isMember(orgId);
+        allow create, update: if signedIn() && request.auth.uid == patientUid
+          && request.resource.data.keys().hasOnly(['at'])
+          && exists(/databases/$(db)/documents/inbox/$(patientUid)/allowedOrgs/$(orgId));
+        allow delete: if (signedIn() && request.auth.uid == patientUid) || isManager(orgId) || isAdmin();
+      }
+    }
+
+    // ---------------- members (who may use Dawai Dost Care) ----------------
+    match /members/{email} {
+      allow get: if (verified() && myEmail() == email) || isAdmin() || isMember(resource.data.orgId);
+      allow list: if isAdmin() || isMember(resource.data.orgId);
+      allow create: if (isAdmin() || isManager(request.resource.data.orgId)) && validMember();
+      allow update: if (isAdmin() || (isManager(resource.data.orgId) && isManager(request.resource.data.orgId))) && validMember();
+      allow delete: if isAdmin() || isManager(resource.data.orgId);
+      function validMember() {
+        let d = request.resource.data;
+        return email == email.lower() && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+          && d.keys().hasOnly(['orgId', 'role', 'name', 'active', 'addedBy', 'at'])
+          && d.role in ['manager', 'staff'] && d.active is bool && d.orgId is string
+          && exists(/databases/$(db)/documents/orgs/$(d.orgId));
+      }
+    }
+
+    // ---------------- one-time pairing codes (inside the patient's QR) ----------------
+    match /pairCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && code.size() >= 24
+        && request.resource.data.keys().hasOnly(['uid', 'exp'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.exp is timestamp
+        && request.resource.data.exp < request.time + duration.value(10, 'm');
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------------- inboxes (encrypted messages only) ----------------
+    match /inbox/{uid} {
+      match /msgs/{id} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && validMsg() && (pairRequest() || clinicToPatient() || patientToClinic());
+
+        function d() { return request.resource.data; }
+        function validMsg() {
+          return d().keys().hasOnly(['from', 'orgId', 'kind', 'code', 'p', 'createdAt', 'expireAt'])
+            && d().from == request.auth.uid && d().orgId is string && d().kind in ['pair', 'msg']
+            && d().p is map && d().p.keys().hasOnly(['v', 'from', 'n', 'c'])
+            && d().p.c is string && d().p.c.size() <= 12000
+            && d().createdAt == request.time
+            && d().expireAt is timestamp && d().expireAt <= request.time + duration.value(31, 'd');
+        }
+        // Clinic staff scanned the patient's QR: the one-time code must belong to this inbox and still be valid.
+        function pairRequest() {
+          let pc = get(/databases/$(db)/documents/pairCodes/$(d().code)).data;
+          return d().kind == 'pair' && d().code is string
+            && isMember(d().orgId) && isDevice(d().orgId, request.auth.uid) && orgActive(d().orgId)
+            && pc.uid == uid && pc.exp > request.time;
+        }
+        // Clinic -> patient, only to patients who allowed this organisation.
+        function clinicToPatient() {
+          return d().kind == 'msg' && isMember(d().orgId) && isDevice(d().orgId, request.auth.uid)
+            && exists(/databases/$(db)/documents/inbox/$(uid)/allowedOrgs/$(d().orgId));
+        }
+        // Patient -> clinic device, only for organisations this patient allowed.
+        function patientToClinic() {
+          return d().kind == 'msg' && isDevice(d().orgId, uid)
+            && exists(/databases/$(db)/documents/orgs/$(d().orgId)/patients/$(request.auth.uid));
+        }
+      }
+      // Organisations this phone allowed. Only the phone itself.
+      match /allowedOrgs/{orgId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at']);
+      }
+    }
+  }
+}

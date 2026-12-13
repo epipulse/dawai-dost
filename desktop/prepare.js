@@ -11,4 +11,7 @@ if (!fs.existsSync(path.join(root, 'www', 'vendor', 'pdfjs'))) {
 }
 fs.cpSync(path.join(root, 'www'), path.join(app, 'www'), {recursive: true});
 fs.cpSync(path.join(root, 'server'), path.join(app, 'server'), {recursive: true});
-console.log('Copied www/ and server/ into desktop/app');
+// The laptop app is the hospital / pharmacy staff app (Dawai Dost Care).
+fs.writeFileSync(path.join(app, 'www', 'js', 'build-config.js'),
+  "/* Written by desktop/prepare.js: Dawai Dost Care (staff) Windows app. */\nwindow.DD_BUILD = {mode: 'staff', tryable: false};\n");
+console.log('Copied www/ and server/ into desktop/app (staff mode)');

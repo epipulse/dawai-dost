@@ -140,7 +140,8 @@ function renderMeds() {
     '<button type="button" class="del" data-id="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">Remove</button></div>').join('') ||
     '<p class="empty">No medicines yet.</p>';
 }
-function renderAll() { renderPeople(); renderHeader(); renderToday(); renderHistory(); renderMeds(); }
+const renderHooks = [];
+function renderAll() { renderPeople(); renderHeader(); renderToday(); renderHistory(); renderMeds(); renderHooks.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); }
 
 /* ---------- read aloud for people who cannot read ---------- */
 function doseWords(m) { return (m.purpose ? m.purpose + ' tablet' : m.name) + (m.food ? ', ' + foodText(m) : ''); }
@@ -656,6 +657,12 @@ renderAll();
     try { await navigator.clipboard.writeText(text); ev.currentTarget.textContent = '✓ Link copied'; } catch (e) { say('Website: ' + SITE); }
   });
 })();
+
+/* ---------- for js/carelink-ui.js (hospital links) ---------- */
+window.DDApp = {
+  get people() { return st.people; }, current: P, personById, renderAll, say, esc,
+  savePeople: () => save('people'), onRender: (fn) => renderHooks.push(fn)
+};
 
 /* ---------- installable on laptops (PWA) ---------- */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !Platform.native && !/Electron/i.test(navigator.userAgent)) {

@@ -1,4 +1,6 @@
-# Publishes the web version to GitHub Pages (https://<you>.github.io/<repo>/).
+# Publishes the website to GitHub Pages:
+#   https://<you>.github.io/<repo>/      landing page with downloads (site/)
+#   https://<you>.github.io/<repo>/app/  the web version of the app (www/)
 # Turn it on once: repo Settings > Pages > Source: "GitHub Actions". After that it redeploys on every push to main.
 # The web version has no server behind it, so in "AI settings" users pick their own Gemini key (or a server + token).
 name: Web version (GitHub Pages)
@@ -29,10 +31,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci && npm run vendor
+      - run: npm ci && npm run check && npm test && npm run vendor
+      - name: Put the landing page at the root and the app under /app/
+        run: |
+          mkdir -p _site/app
+          cp -r site/. _site/
+          cp -r www/. _site/app/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: www
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

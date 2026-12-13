@@ -4,7 +4,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: ['**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -37,19 +37,21 @@ jobs:
         run: |
           npm ci
           npm run check
+          npm test
           npm run vendor
 
       - name: Copy the web app into the Android project
         run: npx cap sync android
 
-      - name: Build debug APK (always works, install it directly)
+      - name: Build debug APKs (patient + care, always works, install directly)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          mv app/build/outputs/apk/debug/app-debug.apk "../DawaiDost-${VERSION_NAME}-debug.apk"
+          ./gradlew assemblePatientDebug assembleCareDebug --no-daemon
+          mv app/build/outputs/apk/patient/debug/app-patient-debug.apk "../DawaiDost-${VERSION_NAME}-debug.apk"
+          mv app/build/outputs/apk/care/debug/app-care-debug.apk "../DawaiDostCare-${VERSION_NAME}-debug.apk"
 
-      - name: Build signed release APK (only if signing secrets are set)
+      - name: Build signed release APKs (only if signing secrets are set)
         if: ${{ env.HAS_KEY == 'true' }}
         working-directory: android
         env:
@@ -59,21 +61,30 @@ jobs:
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
           export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
-          ./gradlew assembleRelease --no-daemon
-          mv app/build/outputs/apk/release/app-release.apk "../DawaiDost-${VERSION_NAME}.apk"
+          ./gradlew assemblePatientRelease assembleCareRelease --no-daemon
+          mv app/build/outputs/apk/patient/release/app-patient-release.apk "../DawaiDost-${VERSION_NAME}.apk"
+          mv app/build/outputs/apk/care/release/app-care-release.apk "../DawaiDostCare-${VERSION_NAME}.apk"
+
+      - name: Check each APK carries the right app mode
+        run: |
+          unzip -p "DawaiDost-${VERSION_NAME}-debug.apk" assets/public/js/build-config.js | grep -q "mode: 'patient'"
+          unzip -p "DawaiDostCare-${VERSION_NAME}-debug.apk" assets/public/js/build-config.js | grep -q "mode: 'staff'"
+          echo "patient APK = patient mode, care APK = staff mode"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DawaiDost-android-apk
-          path: DawaiDost-*.apk
+          name: DawaiDost-android-apks
+          path: DawaiDost*.apk
 
-      # Fixed name so the website's button can always point at
-      # https://github.com/<owner>/<repo>/releases/latest/download/DawaiDost.apk
-      - name: Copy to a fixed file name for the download button
+      # Fixed names so download buttons can always point at
+      # https://github.com/<owner>/<repo>/releases/latest/download/DawaiDost.apk (and DawaiDostCare.apk)
+      - name: Copy to fixed file names for the download buttons
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          if [ -f "DawaiDost-${VERSION_NAME}.apk" ]; then cp "DawaiDost-${VERSION_NAME}.apk" DawaiDost.apk
-          else cp "DawaiDost-${VERSION_NAME}-debug.apk" DawaiDost.apk; fi
+          for app in DawaiDost DawaiDostCare; do
+            if [ -f "${app}-${VERSION_NAME}.apk" ]; then cp "${app}-${VERSION_NAME}.apk" "${app}.apk"
+            else cp "${app}-${VERSION_NAME}-debug.apk" "${app}.apk"; fi
+          done
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -81,4 +92,6 @@ jobs:
         with:
           files: |
             DawaiDost.apk
+            DawaiDostCare.apk
             DawaiDost-*.apk
+            DawaiDostCare-*.apk

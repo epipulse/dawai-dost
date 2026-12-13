@@ -41,3 +41,51 @@ APK (always the newest): **https://github.com/epipulse/dawai-dost/releases/lates
 
 - **Render server** (only if you want to give people an address and token instead of their own key): see README section 3c.
 - **Signed APK:** see README section 7. Decide this **before** sharing widely. A phone with the unsigned (debug) build must uninstall it before it can install a signed build, and uninstalling erases the app's data.
+
+## Care Link setup (hospital / pharmacy ↔ patient)
+
+Until this is done, the apps work exactly as before and the hospital link card says "not switched on yet".
+All of it is on Firebase's free **Spark** plan, so no card is needed.
+
+### 1. Firebase project (in the browser, about 15 minutes)
+1. Go to https://console.firebase.google.com, choose **Create a project**, and name it `dawai-dost`. Google Analytics isn't needed.
+2. **Build → Authentication → Get started → Sign-in method**:
+   - Turn on **Google** (choose your support email).
+   - Turn on **Anonymous** (patients' phones use it; patients never see a login).
+3. **Authentication → Settings → Authorized domains → Add domain:** `epipulse.github.io`
+4. **Build → Firestore Database → Create database.**
+   - **Location:** `asia-south1 (Mumbai)`. This can't be changed later.
+   - **Mode:** start in **production mode**.
+5. **Project settings (gear) → General → Your apps → Web (`</>`)**:
+   - Register an app named `Dawai Dost`.
+   - Copy `apiKey`, `authDomain`, `projectId` and `appId` into `www/js/firebase-config.js`, then commit.
+   - This config is public by design; the security rules protect the data.
+
+### 2. Security rules with your admin email (GitHub)
+1. **Firebase → Project settings → Service accounts → Generate new private key.** A JSON file downloads. **Never commit it.**
+2. **GitHub repo → Settings → Secrets and variables → Actions**:
+   - **Secret** `FIREBASE_SERVICE_ACCOUNT`: paste the whole JSON file. Then delete the downloaded file.
+   - **Secret** `ADMIN_EMAIL`: your Google email, the only account that can open the admin page. Separate several with commas.
+   - **Variable** (Variables tab) `FIREBASE_PROJECT_ID`: for example `dawai-dost`.
+3. Go to **Actions → Firebase rules → Run workflow.** It puts your email into `firestore.rules` and deploys the rules.
+   - **Alternative:** paste `firestore.rules` into **Firestore → Rules** yourself, replacing `__ADMIN_EMAILS__` with `['you@gmail.com']`.
+
+### 3. Approve organisations (admin page)
+1. Open **https://epipulse.github.io/dawai-dost/admin/** and sign in with the `ADMIN_EMAIL` account.
+2. **Add an organisation.** Then add one or more **managers** with their Google emails.
+3. Next to each manager, tap **Email (Gmail)**, **Email app** or **WhatsApp**. It opens a ready-written message with the Care app download links and sign-in steps; you press Send.
+4. Managers sign in to Dawai Dost Care and add their own staff under **Team**.
+5. **Everyone in an organisation receives its patients' messages on their own device.** Removing a person stops their device straight away.
+
+### 4. Linking a patient (at the counter)
+1. **Patient:** opens Dawai Dost and goes to **Step 1 → Hospital or pharmacy → Link a hospital or pharmacy**. A QR code appears; a new one is made every 5 minutes.
+2. **Staff:** in Dawai Dost Care, goes to **Link a patient → Scan patient's QR code**, or pastes the code shared as text.
+3. **Patient:** sees **"Allow <organisation>?"** with the organisation's name as the admin registered it, picks what to share, and taps **Allow**.
+
+### Limits to know
+- **One device per staff login.** Signing in on a new device moves that person's messages there.
+- **Delivery timing:** messages arrive while the app is open. Automatic background delivery comes in a later update. Reminders, once received, fire from the phone itself, even offline.
+- **The relay holds encrypted messages only.** Each one is deleted as soon as the receiving device saves it, and undelivered ones expire after 30 days.
+  - **Optional:** add a TTL policy in **Firestore → TTL** on collection group `msgs`, field `expireAt`, so expired messages are cleared automatically.
+- **Free plan quotas** (50,000 reads and 20,000 writes per day) are far above what a few clinics need.
+- **Testing without Firebase:** open the web app with `?devcloud=1` (and `&mode=staff` in a second tab). Admin page: `/admin/?devcloud=1`. Everything stays in that browser.

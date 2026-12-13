@@ -1,0 +1,47 @@
+# Deploys firestore.rules to Firebase with your admin email filled in.
+# One-time setup (see LAUNCH.md, "Care Link setup"):
+#   Secrets:   ADMIN_EMAIL                 the Google email(s) allowed to use the admin page (comma-separated)
+#              FIREBASE_SERVICE_ACCOUNT    the service account JSON key from the Firebase console
+#   Variable:  FIREBASE_PROJECT_ID         e.g. dawai-dost
+# Runs when firestore.rules changes on main, or by hand: Actions > Firebase rules > Run workflow.
+name: Firebase rules
+
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'scripts/build-rules.js', '.github/workflows/firebase-rules.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SETUP: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' && secrets.ADMIN_EMAIL != '' && vars.FIREBASE_PROJECT_ID != '' }}
+    steps:
+      - name: Skip until Firebase is set up
+        if: ${{ env.HAS_SETUP != 'true' }}
+        run: echo "::notice::Firebase rules not deployed. Add ADMIN_EMAIL and FIREBASE_SERVICE_ACCOUNT secrets and the FIREBASE_PROJECT_ID variable."
+      - uses: actions/checkout@v4
+        if: ${{ env.HAS_SETUP == 'true' }}
+      - uses: actions/setup-node@v4
+        if: ${{ env.HAS_SETUP == 'true' }}
+        with:
+          node-version: 22
+      - name: Fill in the admin email
+        if: ${{ env.HAS_SETUP == 'true' }}
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: node scripts/build-rules.js
+      - name: Deploy rules
+        if: ${{ env.HAS_SETUP == 'true' }}
+        working-directory: build
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest deploy --only firestore:rules --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"

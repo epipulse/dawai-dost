@@ -15,12 +15,14 @@
     "android:sync": "npm run vendor && npx cap sync android",
     "android:open": "npx cap open android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "check": "node --check server/server.js && node --check www/js/ai-providers.js && node --check www/js/platform.js && node --check www/js/app.js"
+    "check": "node scripts/check.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^8.0.0",
     "@capacitor-community/text-to-speech": "^8.0.2",
     "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.7.1",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/preferences": "^8.0.1"
@@ -28,6 +30,10 @@
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
     "@fontsource/mukta": "^5.3.1",
-    "pdfjs-dist": "^3.11.174"
+    "firebase": "^13.5.0",
+    "jsqr": "^1.4.0",
+    "pdfjs-dist": "^3.11.174",
+    "qrcode-generator": "^2.0.4",
+    "tweetnacl": "^1.0.3"
   }
 }
