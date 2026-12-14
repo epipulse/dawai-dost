@@ -10,7 +10,9 @@
     "allowMixedContent": true
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": true },
+    "CapacitorHttp": {
+      "enabled": false
+    },
     "LocalNotifications": { "smallIcon": "ic_stat_pill", "iconColor": "#0F5E5A" }
   }
 }

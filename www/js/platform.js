@@ -295,13 +295,28 @@
     return sameOriginServer ? 'server' : 'none';
   }
 
+  /* On Android, AI calls go through the phone's own network code (CapacitorHttp), so a laptop AI on the
+     home network or a cloud AI works without browser CORS limits. Only AI calls use it: switching it on
+     for every request (the old global setting) broke Firebase's live connection, so Care Link could not
+     read or write anything on Android. */
+  const NHttp = plugin('CapacitorHttp');
+  async function aiFetch(url, opts) {
+    if (!NHttp) return fetch(url, opts);
+    opts = opts || {};
+    let data = opts.body;
+    try { if (typeof data === 'string') data = JSON.parse(data); } catch (e) { /* send as text */ }
+    const r = await NHttp.request({url: String(url), method: opts.method || 'GET', headers: opts.headers || {}, data, responseType: 'text', connectTimeout: 30000, readTimeout: 120000});
+    const body = typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+    return {ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => body, json: async () => JSON.parse(body)};
+  }
+
   async function callServer(req) {
     const base = (aiCfg.serverUrl || '').trim().replace(/\/+$/, '');
     const url = base ? base + '/api/ai' : 'api/ai';
     const headers = {'Content-Type': 'application/json'};
     if (aiCfg.token) headers.Authorization = 'Bearer ' + aiCfg.token;
     let res;
-    try { res = await fetch(url, {method: 'POST', headers, body: JSON.stringify(req)}); }
+    try { res = await aiFetch(url, {method: 'POST', headers, body: JSON.stringify(req)}); }
     catch (e) { throw Object.assign(new Error('Could not reach the AI server at ' + (base || 'this computer') + '.'), {code: 'offline'}); }
     let j = {};
     try { j = await res.json(); } catch (e) { /* ignore */ }
@@ -315,7 +330,7 @@
     if (mode === 'none') throw Object.assign(new Error('AI is not set up.'), {code: 'not_configured'});
     if (mode === 'server') return callServer(req);
     const cfg = {provider: mode, apiKey: aiCfg.apiKey, model: aiCfg.model, baseUrl: aiCfg.baseUrl};
-    return window.DawaiAI.run(cfg, req, fetch);
+    return window.DawaiAI.run(cfg, req, aiFetch);
   }
 
   async function blobToDataUrl(b) {

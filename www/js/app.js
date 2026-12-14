@@ -1089,16 +1089,16 @@ $('#bd-go').addEventListener('click', async () => {
   const what = shareMode === 'streak' ? '🔥 ' + T('{n} days in a row: every medicine taken', {n: s.streak}) + '! ' + cheer()
     : b.e + ' ' + T('{title}! {desc}.', {title: b.title, desc: b.desc}) + (s.streak ? ' 🔥 ' + T('{n}-day streak', {n: s.streak}) + '.' : '');
   const text = what + ' ' + T('I keep track of my medicines with Dawai Dost.') + ' #DawaiDost https://epipulse.github.io/dawai-dost/';
-  const c = $('#bd-canvas'), name = shareMode === 'streak' ? 'dawai-dost-streak.png' : 'dawai-dost-badge.png', title = shareMode === 'streak' ? T('Share today\'s streak') : b.title;
+  const c = $('#bd-canvas'), name = shareMode === 'streak' ? 'dawai-dost-streak.jpg' : 'dawai-dost-badge.jpg', title = shareMode === 'streak' ? T('Share today\'s streak') : b.title;
   try {
     const FS = Platform.plugin && Platform.plugin('Filesystem'), Share = Platform.plugin && Platform.plugin('Share');
     if (Platform.native && FS && Share) {
-      const r = await FS.writeFile({path: name, data: c.toDataURL('image/png').split(',')[1], directory: 'CACHE'});
+      const r = await FS.writeFile({path: name, data: c.toDataURL('image/jpeg', 0.86).split(',')[1], directory: 'CACHE'});
       await Share.share({title, text, files: [r.uri], dialogTitle: title});
       return;
     }
-    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
-    const file = new File([blob], name, {type: 'image/png'});
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
+    const file = new File([blob], name, {type: 'image/jpeg'});
     if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], text, title}); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -1350,6 +1350,43 @@ window.DDApp = {
   recoveryCode, exportPerson, restorePerson, askCodeAndUnlock, dateText,
   savePeople: () => save('people'), onRender: (fn) => renderHooks.push(fn)
 };
+
+/* ---------- settings open as their own screen ----------
+   A setting opened from the ⚙ menu fills the screen (everything else is hidden), with "← Back" at the top.
+   It closes with Back, Close, or after Save. */
+const SHEETS = {langpick: 'langclose', voicecard: 'vc-later', aiset: 'aiclose', backupcard: 'bkclose', help: 'helpclose'};
+let sheet = null;
+function closeSheet() {
+  if (!sheet) return;
+  $('#' + sheet).classList.remove('sheet-on'); sheet = null;
+  document.body.classList.remove('sheet-open');
+  window.scrollTo(0, 0);
+}
+function openSheet(id) {
+  const el = $('#' + id); if (!el || el.hidden) return;
+  if (sheet && sheet !== id) { const old = $('#' + sheet); old.classList.remove('sheet-on'); old.hidden = true; }
+  sheet = id; el.classList.add('sheet-on'); document.body.classList.add('sheet-open');
+  if (!el.querySelector('.sheetback')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn ghost small sheetback'; b.textContent = '← ' + T('Back');
+    b.addEventListener('click', () => { const c = $('#' + SHEETS[id]); if (c) c.click(); el.hidden = true; });
+    el.prepend(b);
+  }
+  window.scrollTo(0, 0);
+}
+Object.keys(SHEETS).forEach((id) => {
+  const el = $('#' + id); if (!el) return;
+  new MutationObserver(() => { if (el.hidden && sheet === id) closeSheet(); }).observe(el, {attributes: true, attributeFilter: ['hidden']});
+});
+[['langbtn', 'langpick'], ['voicebtn', 'voicecard'], ['aibtn', 'aiset'], ['bkbtn', 'backupcard'], ['helpme', 'help']].forEach(([btn, id]) => {
+  const b = $('#' + btn); if (!b) return;
+  // wait for the card's own handler (some are async) to show it, then make it a screen
+  b.addEventListener('click', () => { let n = 0; const t = setInterval(() => { if (!$('#' + id).hidden || ++n > 20) { clearInterval(t); openSheet(id); } }, 50); });
+});
+// Save closes AI settings
+$('#aisave').addEventListener('click', () => setTimeout(() => { $('#aiset').hidden = true; }, 300));
+// phone Back button / browser back closes an open setting first
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) $('#' + sheet).hidden = true; });
 
 /* ---------- installable on laptops (PWA) ---------- */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !Platform.native && !/Electron/i.test(navigator.userAgent)) {
