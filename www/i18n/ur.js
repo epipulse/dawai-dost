@@ -111,7 +111,6 @@ DDI18N_DATA['ur'] = {
  "Could not reach the AI.": "AI تک نہیں پہنچ سکے۔",
  "Could not save just now. Your changes stay on this screen.": "ابھی محفوظ نہیں ہو سکا۔ آپ کی تبدیلیاں اسی اسکرین پر ہیں۔",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost آپ کے ڈاکٹر کی جگہ نہیں لیتا۔<0/>یہ ایک طالب علم کا نمونہ ہے۔ AI غلطی کر سکتا ہے: ہمیشہ اپنے ڈاکٹر یا دوا والے سے پوچھ لیں۔ ڈاکٹر کی دی ہوئی دوا خود سے کبھی بند نہ کریں۔",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: دوا کی یاد دہانی اور مددگار۔ ویب سائٹ: {site} Android ایپ: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "نمونے کا خاندان آ گیا: کملا جی اور رمیش جی۔ ان کی دوائیں دیکھنے کے لیے نام دبائیں۔",
@@ -635,5 +634,15 @@ DDI18N_DATA['ur'] = {
  "One day at a time. You have got this!": "ایک وقت میں ایک دن۔ آپ کر سکتے ہیں!",
  "Share today's streak": "آج کا سلسلہ شیئر کریں",
  "Small steps every day, big health every year.": "روز چھوٹے قدم، سال بھر اچھی صحت۔",
- "You are doing great. Keep going!": "آپ بہت اچھا کر رہے ہیں۔ یوں ہی جاری رکھیں!"
+ "You are doing great. Keep going!": "آپ بہت اچھا کر رہے ہیں۔ یوں ہی جاری رکھیں!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI غلطی کر سکتا ہے۔</0> یہ پتّے پر لکھا نام، طاقت (mg) یا میعاد ختم ہونے کی تاریخ غلط پڑھ سکتا ہے۔ نتیجہ ہمیشہ خود جانچیں، اور کوئی بھی دوا لینے یا بدلنے سے پہلے اپنے ڈاکٹر یا دوا والے سے پوچھ لیں۔",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI غلطی کر سکتا ہے۔</0> یہ ہاتھ کی لکھائی اور فوٹو پڑھتا ہے، اور دوا کا نام، طاقت (mg)، خوراک یا وقت غلط پڑھ سکتا ہے۔ نتیجہ ہمیشہ خود جانچیں، اور کوئی بھی دوا لینے یا بدلنے سے پہلے اپنے ڈاکٹر یا دوا والے سے پوچھ لیں۔",
+ "Check the date on the strip yourself too.": "پتّے پر لکھی تاریخ خود بھی جانچ لیں۔",
+ "Check the date on the strip yourself, and ask your pharmacist.": "پتّے پر لکھی تاریخ خود جانچیں، اور دوا والے سے پوچھیں۔",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost آپ کے ڈاکٹر کی جگہ نہیں لیتا۔<0/>یہ ایک طالب علم کا نمونہ ہے، کوئی طبی آلہ نہیں۔ AI غلطی کر سکتا ہے: یہ جو بھی پڑھے اسے ہمیشہ جانچیں، اور اپنے ڈاکٹر یا دوا والے سے پوچھ لیں۔ ڈاکٹر کی دی ہوئی دوا خود سے کبھی بند نہ کریں۔",
+ "Expiry on the strip: {date}.": "پتّے پر میعاد ختم ہونے کی تاریخ: {date}۔",
+ "I have checked each medicine, dose and time against the prescription.": "میں نے ہر دوا، خوراک اور وقت کو نسخے سے ملا کر جانچ لیا ہے۔",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "جوڑنے سے پہلے جانچ لیں: کیا پتّے پر نام \"{med}\" لکھا ہے، اور کیا ڈاکٹر نے یہ دوا {name} کے لیے لکھی ہے؟",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "میعاد ختم ہونے کی تاریخ پڑھی نہیں جا سکی۔ پتّے پر EXP تلاش کریں اور تاریخ خود جانچیں۔",
+ "This medicine expires soon: {date}.": "اس دوا کی میعاد جلد ختم ہو رہی ہے: {date}۔"
 };

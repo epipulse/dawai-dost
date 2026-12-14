@@ -123,7 +123,6 @@ DDI18N_DATA['ml'] = {
  "Daughter": "മകൾ",
  "Daughter-in-law": "മരുമകൾ",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost നിങ്ങളുടെ ഡോക്ടർക്ക് പകരമല്ല.<0/>ഇതൊരു വിദ്യാർത്ഥി ഡെമോ ആണ്. AI-ക്ക് തെറ്റ് പറ്റാം: എപ്പോഴും ഡോക്ടറോടോ ഫാർമസിസ്റ്റിനോടോ ഉറപ്പാക്കുക. ഡോക്ടർ തന്ന മരുന്ന് സ്വയം നിർത്തരുത്.",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: മരുന്ന് ഓർമ്മപ്പെടുത്തലും സഹായിയും. വെബ്സൈറ്റ്: {site} Android ആപ്പ്: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "ഡെമോ കുടുംബം ലോഡ് ചെയ്തു: കമ്ല ജി, രമേശ് ജി. അവരുടെ മരുന്നുകൾ കാണാൻ ഒരു പേരിൽ തൊടുക.",
@@ -635,5 +634,15 @@ DDI18N_DATA['ml'] = {
  "One day at a time. You have got this!": "ഒരു സമയം ഒരു ദിവസം. നിങ്ങൾക്ക് കഴിയും!",
  "Share today's streak": "ഇന്നത്തെ തുടർച്ച പങ്കിടൂ",
  "Small steps every day, big health every year.": "ദിവസവും ചെറിയ ചുവടുകൾ, വർഷം മുഴുവൻ നല്ല ആരോഗ്യം.",
- "You are doing great. Keep going!": "നിങ്ങൾ നന്നായി ചെയ്യുന്നു. ഇങ്ങനെ തുടരൂ!"
+ "You are doing great. Keep going!": "നിങ്ങൾ നന്നായി ചെയ്യുന്നു. ഇങ്ങനെ തുടരൂ!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI-ക്ക് തെറ്റ് പറ്റാം.</0> സ്ട്രിപ്പിലെ പേര്, വീര്യം (mg), കാലാവധി തീരുന്ന തീയതി എന്നിവ അത് തെറ്റായി വായിച്ചേക്കാം. ഫലം എപ്പോഴും സ്വയം പരിശോധിക്കുക, ഏതു മരുന്നും കഴിക്കുന്നതിനോ മാറ്റുന്നതിനോ മുമ്പ് ഡോക്ടറോടോ ഫാർമസിസ്റ്റിനോടോ ഉറപ്പാക്കുക.",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI-ക്ക് തെറ്റ് പറ്റാം.</0> അത് കൈയക്ഷരവും ഫോട്ടോകളും വായിക്കുന്നു; മരുന്നിന്റെ പേര്, വീര്യം (mg), ഡോസ്, സമയം എന്നിവ തെറ്റായി വായിച്ചേക്കാം. ഫലം എപ്പോഴും സ്വയം പരിശോധിക്കുക, ഏതു മരുന്നും കഴിക്കുന്നതിനോ മാറ്റുന്നതിനോ മുമ്പ് ഡോക്ടറോടോ ഫാർമസിസ്റ്റിനോടോ ഉറപ്പാക്കുക.",
+ "Check the date on the strip yourself too.": "സ്ട്രിപ്പിലെ തീയതി നിങ്ങളും സ്വയം പരിശോധിക്കുക.",
+ "Check the date on the strip yourself, and ask your pharmacist.": "സ്ട്രിപ്പിലെ തീയതി സ്വയം പരിശോധിക്കുക, ഫാർമസിസ്റ്റിനോടും ചോദിക്കുക.",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost നിങ്ങളുടെ ഡോക്ടർക്ക് പകരമല്ല.<0/>ഇതൊരു വിദ്യാർത്ഥി ഡെമോ ആണ്, മെഡിക്കൽ ഉപകരണമല്ല. AI-ക്ക് തെറ്റ് പറ്റാം: അത് വായിക്കുന്നത് എപ്പോഴും പരിശോധിക്കുക, ഡോക്ടറോടോ ഫാർമസിസ്റ്റിനോടോ ഉറപ്പാക്കുക. ഡോക്ടർ തന്ന മരുന്ന് സ്വയം നിർത്തരുത്.",
+ "Expiry on the strip: {date}.": "സ്ട്രിപ്പിലെ കാലാവധി തീയതി: {date}.",
+ "I have checked each medicine, dose and time against the prescription.": "ഓരോ മരുന്നും ഡോസും സമയവും ഞാൻ കുറിപ്പടിയുമായി ഒത്തുനോക്കി പരിശോധിച്ചു.",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "ചേർക്കുന്നതിന് മുമ്പ് പരിശോധിക്കുക: സ്ട്രിപ്പിലെ പേര് \"{med}\" എന്നാണോ? ഡോക്ടർ ഇത് {name}-ന് എഴുതിയതാണോ?",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "കാലാവധി തീയതി വായിക്കാൻ കഴിഞ്ഞില്ല. സ്ട്രിപ്പിൽ EXP എന്നത് കണ്ടെത്തി തീയതി സ്വയം പരിശോധിക്കുക.",
+ "This medicine expires soon: {date}.": "ഈ മരുന്നിന്റെ കാലാവധി ഉടൻ തീരും: {date}."
 };

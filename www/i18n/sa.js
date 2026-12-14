@@ -111,7 +111,6 @@ DDI18N_DATA['sa'] = {
  "Could not reach the AI.": "AI पर्यन्तं गन्तुं न शक्तम्।",
  "Could not save just now. Your changes stay on this screen.": "इदानीं रक्षितुं न शक्तम्। भवतः परिवर्तनानि अस्मिन् पटले तिष्ठन्ति।",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost भवतः वैद्यस्य स्थानं न गृह्णाति।<0/>छात्रस्य प्रदर्शनम्। AI दोषं कर्तुं शक्नोति: सर्वदा वैद्येन औषधविक्रेत्रा वा निश्चिनोतु। निर्दिष्टम् औषधं स्वयं कदापि मा त्यजतु।",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: औषध-स्मारकाणि सहायकः च। जालस्थानम्: {site} Android App: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "प्रदर्शन-कुटुम्बम् आनीतम्: कमला जी रमेश जी च। तेषाम् औषधानि द्रष्टुं नाम स्पृशतु।",
@@ -635,5 +634,15 @@ DDI18N_DATA['sa'] = {
  "One day at a time. You have got this!": "एकैकं दिनम्। भवान् शक्नोति!",
  "Share today's streak": "अद्यतनं सातत्यं प्रेषयतु",
  "Small steps every day, big health every year.": "प्रतिदिनं लघु पदानि, वर्षपर्यन्तम् उत्तमम् आरोग्यम्।",
- "You are doing great. Keep going!": "भवान् उत्तमं करोति। एवमेव अग्रे सरतु!"
+ "You are doing great. Keep going!": "भवान् उत्तमं करोति। एवमेव अग्रे सरतु!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI दोषं कर्तुं शक्नोति।</0> तत् पट्टिकायां लिखितं नाम, शक्तिं (mg), समाप्तिदिनाङ्कं वा अशुद्धं पठितुं शक्नोति। सर्वदा परिणामं स्वयं परीक्षताम्, किमपि औषधं सेवनात् परिवर्तनात् वा पूर्वं वैद्येन औषधविक्रेत्रा वा निश्चिनोतु।",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI दोषं कर्तुं शक्नोति।</0> तत् हस्तलेखं चित्राणि च पठति, औषधस्य नाम, शक्तिं (mg), मात्रां समयं वा अशुद्धं पठितुं शक्नोति। सर्वदा परिणामं स्वयं परीक्षताम्, किमपि औषधं सेवनात् परिवर्तनात् वा पूर्वं वैद्येन औषधविक्रेत्रा वा निश्चिनोतु।",
+ "Check the date on the strip yourself too.": "पट्टिकायां दिनाङ्कं स्वयम् अपि परीक्षताम्।",
+ "Check the date on the strip yourself, and ask your pharmacist.": "पट्टिकायां दिनाङ्कं स्वयं परीक्षताम्, औषधविक्रेतारं च पृच्छतु।",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost भवतः वैद्यस्य स्थानं न गृह्णाति।<0/>छात्रस्य प्रदर्शनम्, न तु चिकित्सा-उपकरणम्। AI दोषं कर्तुं शक्नोति: तत् यत् पठति तत् सर्वदा परीक्षताम्, वैद्येन औषधविक्रेत्रा वा निश्चिनोतु। निर्दिष्टम् औषधं स्वयं कदापि मा त्यजतु।",
+ "Expiry on the strip: {date}.": "पट्टिकायां समाप्तिदिनाङ्कः: {date}।",
+ "I have checked each medicine, dose and time against the prescription.": "मया प्रत्येकम् औषधं, मात्रा, समयः च औषधपत्रेण सह परीक्षितम्।",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "योजनात् पूर्वं परीक्षताम्: किं पट्टिकायां नाम \"{med}\" अस्ति? किं वैद्येन एतत् औषधं {name} कृते निर्दिष्टम्?",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "समाप्तिदिनाङ्कः न पठितः। पट्टिकायां EXP अन्विष्यतु, दिनाङ्कं स्वयं परीक्षताम्।",
+ "This medicine expires soon: {date}.": "अस्य औषधस्य अवधिः शीघ्रं समाप्यते: {date}।"
 };

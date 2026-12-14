@@ -111,7 +111,6 @@ DDI18N_DATA['ks'] = {
  "Could not reach the AI.": "AI تام آو نہٕ واتنہٕ۔",
  "Could not save just now. Your changes stay on this screen.": "وۄنۍ آو نہٕ محفوظ کرنہٕ۔ تُہٕنٛزٕ تبدیلی چھےٚ یَتھ سکرینہِ پیٚٹھ۔",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost چھُ نہٕ تُہٕنٛدِس ڈاکٹرس ہُنٛد جاے ہیوان۔<0/>یہِ چھُ اَکھ طالب عِلمُن نمونہٕ۔ AI ہیٚکہِ غلطی کٔرِتھ: ہمیشہ پرٛژھِو پَنٕنِس ڈاکٹرَس یا دَوا وٲلِس۔ ڈاکٹرٕنۍ دِژمٕژ دَوا مَہ کٔرِو زانٛہہ پانہٕ بنٛد۔",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: دَوا ہٕنٛز یاد دِہانی تہٕ مَددگار۔ ویب سائٹ: {site} Android ایپ: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "نمونُک کُنبہٕ آو: کملا جی تہٕ رمیش جی۔ تِہنٛزٕ دَوایہِ وُچھنہٕ خٲطرٕ کٔرِو ناوَس ٹیپ۔",
@@ -635,5 +634,15 @@ DDI18N_DATA['ks'] = {
  "One day at a time. You have got this!": "اَکھ اَکھ دۄہ۔ تۄہیہِ ہیٚکِو کٔرِتھ!",
  "Share today's streak": "اَزُک سِلسِلہ شیئر کٔرِو",
  "Small steps every day, big health every year.": "پرٛتھ دۄہ لۄکٕٹ قدم، وریہِ بَھر رٕژ صحت۔",
- "You are doing great. Keep going!": "تۄہیہِ چھِو واریاہ جان کران۔ یِتھےٚ پٲٹھۍ رٔٹِو جٲری!"
+ "You are doing great. Keep going!": "تۄہیہِ چھِو واریاہ جان کران۔ یِتھےٚ پٲٹھۍ رٔٹِو جٲری!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI ہیٚکہِ غلطی کٔرِتھ۔</0> یہِ ہیٚکہِ سٹرِپہِ پؠٹھ نام، طاقت (mg) یا میعاد ختم گژھنٕچ تاریخ غلط پٔرِتھ۔ نتیجہ کٔرِو ہمیشہ پانہٕ چیک، تہٕ کانٛہہ تہِ دَوا ہیٚنہٕ یا بدلاونہٕ برونٛہہ پرٛژھِو پَنٕنِس ڈاکٹرَس یا دَوا وٲلِس۔",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI ہیٚکہِ غلطی کٔرِتھ۔</0> یہِ چھُ اَتھٕ لیٚکھٕژ تہٕ فوٹو پَران، تہٕ ہیٚکہِ دَوا ہُنٛد نام، طاقت (mg)، خوراک یا وَکھ غلط پٔرِتھ۔ نتیجہ کٔرِو ہمیشہ پانہٕ چیک، تہٕ کانٛہہ تہِ دَوا ہیٚنہٕ یا بدلاونہٕ برونٛہہ پرٛژھِو پَنٕنِس ڈاکٹرَس یا دَوا وٲلِس۔",
+ "Check the date on the strip yourself too.": "سٹرِپہِ پؠٹھ تاریخ تہِ کٔرِو پانہٕ چیک۔",
+ "Check the date on the strip yourself, and ask your pharmacist.": "سٹرِپہِ پؠٹھ تاریخ کٔرِو پانہٕ چیک، تہٕ پرٛژھِو دَوا وٲلِس۔",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost چھُ نہٕ تُہٕنٛدِس ڈاکٹرس ہُنٛد جاے ہیوان۔<0/>یہِ چھُ اَکھ طالب عِلمُن نمونہٕ، کانٛہہ طِبی آلہٕ چھُ نہٕ۔ AI ہیٚکہِ غلطی کٔرِتھ: یہِ یِہ تہِ پَرِ، سُہ کٔرِو ہمیشہ چیک، تہٕ پرٛژھِو پَنٕنِس ڈاکٹرَس یا دَوا وٲلِس۔ ڈاکٹرٕنۍ دِژمٕژ دَوا مَہ کٔرِو زانٛہہ پانہٕ بنٛد۔",
+ "Expiry on the strip: {date}.": "سٹرِپہِ پؠٹھ میعاد ختم گژھنٕچ تاریخ: {date}۔",
+ "I have checked each medicine, dose and time against the prescription.": "مےٚ چھُ پرٛتھ دَوا، خوراک تہٕ وَکھ نُسخَس سٕتۍ مِلٲوِتھ چیک کوٚرمُت۔",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "شٲمِل کرنہٕ برونٛہہ کٔرِو چیک: چھا سٹرِپہِ پؠٹھ نام \"{med}\"، تہٕ چھا ڈاکٹرن یہِ دَوا {name} خٲطرٕ لیٚچھمٕژ؟",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "میعاد ختم گژھنٕچ تاریخ ہیچ نہٕ پٔرِتھ۔ سٹرِپہِ پؠٹھ ژھٔنٛڈِو EXP تہٕ تاریخ کٔرِو پانہٕ چیک۔",
+ "This medicine expires soon: {date}.": "یِمہِ دَوا ہٕنز میعاد چھےٚ جلد ختم گژھان: {date}۔"
 };

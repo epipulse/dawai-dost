@@ -111,7 +111,6 @@ DDI18N_DATA['kok'] = {
  "Could not reach the AI.": "AI मेरेन पावूंक जालें ना.",
  "Could not save just now. Your changes stay on this screen.": "आतां सांबाळूंक जालें ना. तुमचे बदल ह्या स्क्रीनाचेर उरतात.",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost तुमच्या दोतोराची सुवात घेना.<0/>विद्यार्थ्याचो डेमो. AI चुकूं शकता: सदांच तुमच्या दोतोराकडेन वा फार्मासिस्टाकडेन खात्री करात. दिल्लें वखद केन्नाच आपणेंच बंद करूं नाकात.",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: वखदांचे उगडास आनी मदतगार. वेबसायट: {site} Android ॲप: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "डेमो कुटुंब लोड जालें: कमला जी आनी रमेश जी. तांचीं वखदां पळोवंक नांवाचेर दाबात.",
@@ -635,5 +634,15 @@ DDI18N_DATA['kok'] = {
  "One day at a time. You have got this!": "एका वेळार एक दीस. तुमी करूंक शकतात!",
  "Share today's streak": "आयचें सलग यश शेअर करात",
  "Small steps every day, big health every year.": "दर दीस ल्हान पावलां, वर्सभर बरी भलायकी.",
- "You are doing great. Keep going!": "तुमी खूब बरें करतात. अशेंच फुडें वचात!"
+ "You are doing great. Keep going!": "तुमी खूब बरें करतात. अशेंच फुडें वचात!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI चुकूं शकता.</0> तें पट्टयेवयलें नांव, ताकद (mg) वा एक्सपायरी तारीख चुकीची वाचूं शकता. निकाल सदांच तुमी स्वता तपासात, आनी खंयचेंय वखद घेवचे वा बदलचे आदीं तुमच्या दोतोराकडेन वा फार्मासिस्टाकडेन खात्री करात.",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI चुकूं शकता.</0> तें हातबरप आनी फोटो वाचता, आनी वखदाचें नांव, ताकद (mg), डोस वा वेळ चुकीचो वाचूं शकता. निकाल सदांच तुमी स्वता तपासात, आनी खंयचेंय वखद घेवचे वा बदलचे आदीं तुमच्या दोतोराकडेन वा फार्मासिस्टाकडेन खात्री करात.",
+ "Check the date on the strip yourself too.": "पट्टयेवयली तारीख तुमी स्वता लेगीत तपासात.",
+ "Check the date on the strip yourself, and ask your pharmacist.": "पट्टयेवयली तारीख तुमी स्वता तपासात, आनी फार्मासिस्टाक विचारात.",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost तुमच्या दोतोराची सुवात घेना.<0/>विद्यार्थ्याचो डेमो, वैजकी उपकरण न्हय. AI चुकूं शकता: तें जें वाचता तें सदांच तपासात, आनी तुमच्या दोतोराकडेन वा फार्मासिस्टाकडेन खात्री करात. दिल्लें वखद केन्नाच आपणेंच बंद करूं नाकात.",
+ "Expiry on the strip: {date}.": "पट्टयेवयली एक्सपायरी तारीख: {date}.",
+ "I have checked each medicine, dose and time against the prescription.": "हांवें दरेक वखद, डोस आनी वेळ प्रिस्क्रिप्शना कडेन तपासला.",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "जोडचे आदीं तपासात: पट्टयेवयलें नांव \"{med}\" आसा काय, आनी दोतोरान हें वखद {name} हांचे खातीर बरयलां काय?",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "एक्सपायरी तारीख वाचूंक मेळ्ळी ना. पट्टयेर EXP सोदात आनी तारीख तुमी स्वता तपासात.",
+ "This medicine expires soon: {date}.": "ह्या वखदाची एक्सपायरी तारीख लागीं पावल्या: {date}."
 };

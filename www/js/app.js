@@ -430,12 +430,26 @@ async function onScanFile(e) {
     '"risk": "none", "caution" or "danger" for taking it together with the OTHER medicines on the list,\n' +
     '"risk_with": the name of the list medicine it clashes with, or null,\n' +
     '"risk_reason": 1-2 short sentences in very simple ' + L + ' explaining the risk, or "",\n' +
-    '"expired": true only if an expiry date is clearly visible and before today, else false.\n' +
+    '"expiry": the expiry date exactly as printed after EXP or Expiry (like "03/2027", "MAR 2027", "12-26"), or "" if you cannot see it clearly. Do not guess.\n' +
     'Rules: words a 75-year-old understands' + (L === 'English' ? '' : ', written in ' + L + ' script; keep the JSON keys and the values "none", "caution", "danger" in English') + '. Use "danger" only for well-known serious interactions or the same drug twice under another name. Never tell them to stop or change a prescribed medicine; if there is any risk, tell them to ask their doctor or pharmacist before taking it.';
   try { showScan(await sample.json(prompt, {images: imgs}), src, p.id); }
   catch (err) { box.innerHTML = '<p class="flag caution">' + esc(aiError(err)) + '</p>'; say(aiError(err)); }
 }
 
+// Expiry printed on strips: MM/YYYY, MM/YY, MON YYYY, MON-YY, DD/MM/YYYY. Medicines expire at the END of that month.
+const MONTHS = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12};
+function parseExpiry(txt) {
+  const t = String(txt || '').toLowerCase().replace(/exp(iry)?\.?|use before|:/g, ' ').trim();
+  let m = null, y = null, k;
+  if ((k = /(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/.exec(t))) { m = +k[2]; y = +k[3]; }
+  else if ((k = /(\d{1,2})[\/.\-\s](\d{2,4})/.exec(t))) { m = +k[1]; y = +k[2]; }
+  else if ((k = /([a-z]{3,4})[a-z]*[\s.\-\/]*(\d{2,4})/.exec(t)) && MONTHS[k[1]]) { m = MONTHS[k[1]]; y = +k[2]; }
+  if (!m || !y || m < 1 || m > 12) return null;
+  if (y < 100) y += 2000;
+  if (y < 2000 || y > 2100) return null;
+  const end = new Date(y, m, 0, 23, 59, 59); // last day of that month
+  return {end, label: pad(m) + '/' + y};
+}
 function showScan(r, src, pid) {
   const box = $('#result'), p = personById(pid) || P();
   if (!r || !r.readable) {
@@ -447,7 +461,19 @@ function showScan(r, src, pid) {
   let html = '<div class="shot"><img alt="" src="' + src + '"><div class="ans" style="flex:1"><span class="big">' + esc(r.headline) + '</span><span class="sub">' + esc(r.name) + ' · ' + esc(T('for {name}', {name: p.name})) + '</span></div></div>';
   html += '<p>' + esc(r.usual_use) + '</p>';
   const lines = [r.headline];
-  if (r.expired) { const h = T('This medicine has expired. Do not take it.'); html += '<div class="flag danger"><span class="h">' + esc(h) + '</span><span>' + esc(T('The expiry date on the strip has passed.')) + '</span></div>'; lines.push(h); }
+  const ex = parseExpiry(r.expiry), daysLeft = ex ? Math.floor((ex.end - Date.now()) / 864e5) : null;
+  if ((ex && daysLeft < 0) || (!ex && r.expired === true)) {
+    const h = T('This medicine has expired. Do not take it.');
+    html += '<div class="flag danger"><span class="h">' + esc(h) + '</span><span>' + esc(ex ? T('Expiry on the strip: {date}.', {date: ex.label}) : T('The expiry date on the strip has passed.')) + ' ' + esc(T('Check the date on the strip yourself, and ask your pharmacist.')) + '</span></div>'; lines.push(h);
+  } else if (ex && daysLeft <= 60) {
+    const h = T('This medicine expires soon: {date}.', {date: ex.label});
+    html += '<div class="flag caution"><span class="h">' + esc(h) + '</span><span>' + esc(T('Check the date on the strip yourself, and ask your pharmacist.')) + '</span></div>'; lines.push(h);
+  } else if (ex) {
+    html += '<p class="note">' + esc(T('Expiry on the strip: {date}.', {date: ex.label})) + ' ' + esc(T('Check the date on the strip yourself too.')) + '</p>';
+  } else {
+    const h = T('The expiry date could not be read. Look for EXP on the strip and check it yourself.');
+    html += '<div class="flag caution"><span class="h">' + esc(h) + '</span></div>'; lines.push(h);
+  }
   if (m && m.freq) {
     const when = m.slots.length ? andList(m.slots.map(slotLabel)) : '';
     const msg = T('The doctor wrote {freq} for {name}:', {freq: m.freq, name: p.name}) + ' ' + (FREQ[m.freq] || '') + (when ? ' (' + when + ')' : '') + (m.food ? ', ' + foodText(m) : '') + '.';
@@ -475,7 +501,9 @@ function showScan(r, src, pid) {
   const text = lines.join(' ');
   if ($('#listen')) $('#listen').addEventListener('click', () => speak(text));
   if ($('#marknow')) $('#marknow').addEventListener('click', (ev) => { const btn = ev.currentTarget, lg = dayLog(p.id); lg.taken[btn.dataset.key] = nowHM(); renderAll(); save('log'); btn.textContent = T('✓ Done'); btn.disabled = true; say(T('Marked as taken for {name} at {time}.', {name: p.name, time: nowHM()})); });
-  if ($('#addscan')) $('#addscan').addEventListener('click', (ev) => { const btn = ev.currentTarget; addMed(r.name, r.purpose, [slotNow()]); btn.textContent = T('✓ Added'); btn.disabled = true; say(T('{med} added to {name}\'s list.', {med: r.name, name: p.name})); });
+  if ($('#addscan')) $('#addscan').addEventListener('click', (ev) => {
+    if (!confirm(T('Please check before adding: is the name on the strip "{med}", and did a doctor prescribe it for {name}?', {med: r.name, name: p.name}))) return;
+    const btn = ev.currentTarget; addMed(r.name, r.purpose, [slotNow()], {src: 'scan'}); btn.textContent = T('✓ Added'); btn.disabled = true; say(T('{med} added to {name}\'s list.', {med: r.name, name: p.name})); });
   speak(text);
 }
 
@@ -505,18 +533,21 @@ async function onRxFile(e) {
     });
     if (!rxFound.length) { box.innerHTML = '<p class="flag caution"><span class="h">' + esc(T('The prescription could not be read')) + '</span>' + esc(T('Try a brighter, straight photo.')) + '</p>'; say(T('The prescription could not be read. Please try a brighter photo.')); return; }
     box.innerHTML = '<p class="sub">' + esc(T('For {name}. Check each one against the prescription before adding:', {name: p.name})) + '</p>' +
-      rxFound.map((x, i) => '<label class="rxi"><input type="checkbox" checked data-i="' + i + '"><div><b>' + esc(x.name) + '</b>' +
+      rxFound.map((x, i) => '<label class="rxi"><input type="checkbox"' + (x.unsure ? '' : ' checked') + ' data-i="' + i + '"><div><b>' + esc(x.name) + '</b>' +
         '<span>' + (x.freq ? '<span class="pill">' + esc(x.freq) + '</span>' + esc(FREQ[x.freq]) : esc(T('timing not clear'))) + (x.slots.length ? ' · ' + esc(x.slots.map(slotLabel).join(', ')) : '') + (x.food ? ' · ' + esc(foodText(x)) : '') + (x.duration ? ' · ' + esc(x.duration) : '') + '</span>' +
         (x.unsure ? '<span style="color:var(--red)">' + esc(T('Hard to read: please check')) + '</span>' : '') + '</div></label>').join('') +
-      '<button class="btn" type="button" id="rxadd">' + esc(T('Add selected to {name}\'s list', {name: p.name})) + '</button>';
+      '<label class="habit rxok"><input type="checkbox" id="rxok"> <span>' + esc(T('I have checked each medicine, dose and time against the prescription.')) + '</span></label>' +
+      '<button class="btn" type="button" id="rxadd" disabled>' + esc(T('Add selected to {name}\'s list', {name: p.name})) + '</button>';
     say(T('I found {n} medicines for {name}. Check them against the prescription, then tap Add selected.', {n: rxFound.length, name: p.name}));
+    $('#rxok').addEventListener('change', () => { $('#rxadd').disabled = !$('#rxok').checked; });
     $('#rxadd').addEventListener('click', (ev) => {
       const btn = ev.currentTarget;
+      if (!$('#rxok').checked) return;
       const pick = $$('#rxresult .rxi input:checked').map((c) => rxFound[+c.dataset.i]);
       for (const x of pick) {
         const same = p.meds.find((m) => m.name.toLowerCase() === x.name.toLowerCase());
         if (same) Object.assign(same, {freq: x.freq, slots: x.slots, food: x.food, purpose: same.purpose || x.purpose});
-        else p.meds.push({id: newId('m'), name: x.name, purpose: x.purpose, slots: x.slots, freq: x.freq, food: x.food});
+        else p.meds.push({id: newId('m'), name: x.name, purpose: x.purpose, slots: x.slots, freq: x.freq, food: x.food, src: 'rx'});
       }
       renderAll(); save('people');
       btn.textContent = T('✓ {n} added', {n: pick.length}); btn.disabled = true;

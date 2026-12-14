@@ -123,7 +123,6 @@ DDI18N_DATA['ta'] = {
  "Daughter": "மகள்",
  "Daughter-in-law": "மருமகள்",
  "Dawai Dost Care": "Dawai Dost Care",
- "Dawai Dost does not replace your doctor.<0/>A student demo. AI can make mistakes: always confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost உங்கள் டாக்டருக்கு மாற்று அல்ல.<0/>இது ஒரு மாணவர் டெமோ. AI தவறு செய்யலாம்: எப்போதும் உங்கள் டாக்டர் அல்லது மருந்தாளரிடம் உறுதி செய்யுங்கள். டாக்டர் கொடுத்த மருந்தை நீங்களாக நிறுத்த வேண்டாம்.",
  "Dawai Dost: medicine reminders and helper. Website: {site} Android app: {apk}": "Dawai Dost: மருந்து நினைவூட்டல் மற்றும் உதவியாளர். இணையதளம்: {site} Android ஆப்: {apk}",
  "DDL1....": "DDL1....",
  "Demo family loaded: Kamla ji and Ramesh ji. Tap a name to see their medicines.": "டெமோ குடும்பம் ஏற்றப்பட்டது: கம்லா ஜி மற்றும் ரமேஷ் ஜி. அவர்களின் மருந்துகளைப் பார்க்க ஒரு பெயரைத் தொடுங்கள்.",
@@ -635,5 +634,15 @@ DDI18N_DATA['ta'] = {
  "One day at a time. You have got this!": "ஒரு நேரத்தில் ஒரு நாள். உங்களால் முடியும்!",
  "Share today's streak": "இன்றைய தொடர்ச்சியைப் பகிருங்கள்",
  "Small steps every day, big health every year.": "தினமும் சிறு அடிகள், ஆண்டு முழுவதும் நல்ல ஆரோக்கியம்.",
- "You are doing great. Keep going!": "நீங்கள் அருமையாகச் செய்கிறீர்கள். தொடருங்கள்!"
+ "You are doing great. Keep going!": "நீங்கள் அருமையாகச் செய்கிறீர்கள். தொடருங்கள்!",
+ "<0>⚠️ AI can make mistakes.</0> It can misread the name, strength or expiry date on a strip. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI தவறு செய்யலாம்.</0> அது மாத்திரை அட்டையில் உள்ள பெயர், வீரியம் (mg) அல்லது காலாவதி தேதியைத் தவறாகப் படிக்கலாம். முடிவை எப்போதும் நீங்களே சரிபாருங்கள், எந்த மருந்தையும் சாப்பிடும் முன் அல்லது மாற்றும் முன் உங்கள் டாக்டர் அல்லது மருந்தாளரிடம் உறுதி செய்யுங்கள்.",
+ "<0>⚠️ AI can make mistakes.</0> It reads handwriting and photos, and can get a medicine name, strength, dose or time wrong. Always check the result yourself, and confirm with your doctor or pharmacist before taking or changing any medicine.": "<0>⚠️ AI தவறு செய்யலாம்.</0> அது கையெழுத்தையும் புகைப்படங்களையும் படிக்கிறது; மருந்தின் பெயர், வீரியம் (mg), அளவு அல்லது நேரத்தைத் தவறாகப் படிக்கலாம். முடிவை எப்போதும் நீங்களே சரிபாருங்கள், எந்த மருந்தையும் சாப்பிடும் முன் அல்லது மாற்றும் முன் உங்கள் டாக்டர் அல்லது மருந்தாளரிடம் உறுதி செய்யுங்கள்.",
+ "Check the date on the strip yourself too.": "அட்டையில் உள்ள தேதியை நீங்களும் சரிபாருங்கள்.",
+ "Check the date on the strip yourself, and ask your pharmacist.": "அட்டையில் உள்ள தேதியை நீங்களே சரிபாருங்கள், உங்கள் மருந்தாளரிடமும் கேளுங்கள்.",
+ "Dawai Dost does not replace your doctor.<0/>A student demo, not a medical device. AI can make mistakes: always check what it reads, and confirm with your doctor or pharmacist. Never stop a prescribed medicine on its own.": "Dawai Dost உங்கள் டாக்டருக்கு மாற்று அல்ல.<0/>இது ஒரு மாணவர் டெமோ, மருத்துவக் கருவி அல்ல. AI தவறு செய்யலாம்: அது படிப்பதை எப்போதும் சரிபாருங்கள், உங்கள் டாக்டர் அல்லது மருந்தாளரிடம் உறுதி செய்யுங்கள். டாக்டர் கொடுத்த மருந்தை நீங்களாக நிறுத்த வேண்டாம்.",
+ "Expiry on the strip: {date}.": "அட்டையில் காலாவதி தேதி: {date}.",
+ "I have checked each medicine, dose and time against the prescription.": "ஒவ்வொரு மருந்தையும், அளவையும், நேரத்தையும் மருந்துச் சீட்டுடன் சரிபார்த்துவிட்டேன்.",
+ "Please check before adding: is the name on the strip \"{med}\", and did a doctor prescribe it for {name}?": "சேர்க்கும் முன் சரிபாருங்கள்: அட்டையில் உள்ள பெயர் \"{med}\" தானா? இந்த மருந்தை டாக்டர் {name} அவர்களுக்கு எழுதிக் கொடுத்தாரா?",
+ "The expiry date could not be read. Look for EXP on the strip and check it yourself.": "காலாவதி தேதியைப் படிக்க முடியவில்லை. அட்டையில் EXP என்று இருப்பதைத் தேடி, தேதியை நீங்களே சரிபாருங்கள்.",
+ "This medicine expires soon: {date}.": "இந்த மருந்து விரைவில் காலாவதியாகும்: {date}."
 };
