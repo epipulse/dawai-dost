@@ -144,7 +144,7 @@
        older medicines it does not list, but only the ones the person ticks (none are ticked to start). */
     const FOOD = {before: T('before food'), after: T('after food')};
     const SL = ['morning', 'afternoon', 'night'];
-    const DK = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+    const DK = ['followup', 'screening', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
     const clip = (v, n) => String(v == null ? '' : v).slice(0, n);
     const isYmd = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), isHm = (x) => /^\d{2}:\d{2}$/.test(x || '');
     const dayText = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); try { return new Date(y, m - 1, d).toLocaleDateString(LOCALE, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return ymd; } };
@@ -176,8 +176,8 @@
       const items = inboxItems(), p = App.current(), today = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
       $('#cl-inbox-list').innerHTML = items.map((x) => {
         const r = x.rx, names = r.meds.concat(r.habits).map((m) => m.name.toLowerCase());
-        const older = x.person.meds.filter((m) => (m.src === 'care' || m.src === 'rx') && !names.includes(m.name.toLowerCase()));
-        return '<div class="inmsg" data-msg="' + esc(x.m.id) + '"><h3>' + (x.m.type === 'reminder' ? '📅 ' + esc(T('New reminder')) : '📋 ' + esc(T('New prescription'))) + (r.doctor ? ' · ' + esc(r.doctor) : '') + '</h3>' +
+        const older = r.meds.length ? x.person.meds.filter((m) => (m.src === 'care' || m.src === 'rx') && !names.includes(m.name.toLowerCase())) : [];
+        return '<div class="inmsg" data-msg="' + esc(x.m.id) + '"><h3>' + (x.m.type === 'reminder' || (!r.meds.length && !r.habits.length) ? '📅 ' + esc(T('New reminder')) : '📋 ' + esc(T('New prescription'))) + (r.doctor ? ' · ' + esc(r.doctor) : '') + '</h3>' +
           '<small class="sub">' + esc(T('From {org} for {name}', {org: x.org, name: x.person.name})) + ' · ' + esc(fmtDate(x.m.sentAt || x.m.at)) + '</small>' +
           (r.meds.length ? '<h4>💊 ' + esc(T('Medicines')) + '</h4>' + r.meds.map((d, i) => tickRow('m', i, !(d.expiry && expired(d.expiry)), '<b>' + esc(d.name) + '</b><span>' +
             esc([d.slots.length ? d.slots.map(App.slotLabel).join(', ') : T('only when needed'), FOOD[d.food], d.duration, d.purpose].filter(Boolean).join(' · ')) + '</span>' +
@@ -233,7 +233,11 @@
       $('#cl-on').hidden = r.state !== 'ready';
       renderLinks(); renderInbox();
       setTimeout(() => App.tidyPeople(), 1500); // after the saved lists have loaded
-      if (r.state === 'ready') { offerRestore(); CL.backupNow(false).catch(() => {}); }
+      if (r.state === 'ready') {
+        offerRestore(); CL.backupNow(false).catch(() => {});
+        setTimeout(() => CL.sendSummaries().catch(() => {}), 4000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) CL.sendSummaries().catch(() => {}); });
+      }
     }).catch((e) => { setTimeout(() => App.tidyPeople(), 1500); $('#cl-off').hidden = false; $('#cl-off').textContent = T('Hospital links could not start: {error}', {error: friendly(e)}); });
   }
 
@@ -250,6 +254,7 @@
       $('#sf-scan-card').hidden = !ready; $('#sf-patients-card').hidden = !ready;
       $('#sf-team-card').hidden = !ready;
       $('#sf-backup-card').hidden = !ready || !CL.keepsBackups();
+      $('#sf-due-card').hidden = !ready; if (ready) renderDue();
       if (ready) showFolder();
       $('#sf-addform').hidden = !(ready && r.membership.role === 'manager');
       if (r.state === 'not_member') $('#sf-notmember-text').textContent = T('{email} is not approved for Dawai Dost Care. Ask your organisation\'s manager or the Dawai Dost admin to add this email.', {email: r.email || T('This account')});
@@ -339,13 +344,57 @@
       $('#sf-patients').innerHTML = list.length ? list.map((p) =>
         '<li><span><b>' + esc(p.name || T('Patient')) + '</b><small>' + esc(STATUS[p.status] || p.status || '') +
         (p.linkedAt ? ' · ' + esc(fmtDate(p.linkedAt)) : '') + (p.linkedBy ? ' · ' + esc(T('by {name}', {name: p.linkedBy})) : '') +
-        (p.lastBackupAt ? ' · ' + esc(T('backup {date}', {date: fmtDate(p.lastBackupAt)})) : '') + '</small></span>' +
+        (p.lastBackupAt ? ' · ' + esc(T('backup {date}', {date: fmtDate(p.lastBackupAt)})) : '') + '</small>' + howDoing(p) + '</span>' +
         (p.status === 'linked' ? '<button type="button" class="btn small" data-send="' + esc(p.key) + '">' + esc(T('Send prescription')) + '</button>' +
           (CL.keepsBackups() ? '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') : '') +
         '<span class="pill ' + esc(p.status || '') + '">' + esc(p.status === 'linked' ? '✓' : p.status === 'pending' ? '…' : '×') + '</span></li>').join('')
         : '<li class="empty">' + esc(T('No patients yet. Scan a patient\'s QR code to link them.')) + '</li>';
     }
-    CL.on('patients', renderPatients);
+    CL.on('patients', () => { renderPatients(); renderDue(); });
+    /** One line per patient: medicines taken this week, streak, what was sent last. */
+    function howDoing(p) {
+      const s = p.summary, h = (p.history || [])[0], bits = [];
+      if (s && s.pct != null) bits.push('<span class="pill' + (s.pct < 70 ? ' bad' : s.pct < 90 ? ' warn' : '') + '">💊 ' + esc(T('{pct}% taken this week', {pct: s.pct})) + '</span>');
+      if (s && s.streak) bits.push('🔥 ' + esc(T('{n} days in a row', {n: s.streak})));
+      if (s) bits.push(esc(T('updated {date}', {date: fmtDate(s.at)})));
+      else if (p.status === 'linked') bits.push(esc(p.share && p.share.log === false ? T('Patient does not share their medicine log') : T('No update from the patient yet')));
+      if (h) bits.push(esc(T('last sent {date}: {m} medicines, {d} dates', {date: fmtDate(h.at), m: h.meds, d: h.dates})));
+      return bits.length ? '<small class="howdoing">' + bits.join(' · ') + '</small>' : '';
+    }
+    /* ----- follow-ups due, across all patients ----- */
+    let dueRange = 30;
+    async function renderDue() {
+      const list = await CL.patients.all(), now = new Date(), today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+      const lim = new Date(Date.now() + dueRange * 864e5), limit = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
+      const rows = [];
+      for (const p of list) for (const d of p.dates || []) if (d.status !== 'done' && (dueRange >= 365 || d.date <= limit)) rows.push({p, d});
+      rows.sort((a, b) => (a.d.date + a.d.time).localeCompare(b.d.date + b.d.time));
+      const dt = (ymd) => { const [y, m, dd] = ymd.split('-').map(Number); try { return new Date(y, m - 1, dd).toLocaleDateString(LOCALE, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return ymd; } };
+      $('#sf-due').innerHTML = rows.length ? rows.slice(0, 200).map(({p, d}) => {
+        const late = d.date < today, tod = d.date === today;
+        return '<li><span><b>' + esc(p.name || T('Patient')) + ' · ' + esc(App.apptLabel(d.kind)) + '</b><small>' + (late ? '<span class="pill bad">' + esc(T('Overdue')) + '</span> ' : tod ? '<span class="pill warn">' + esc(T('Today')) + '</span> ' : '') +
+          esc(dt(d.date) + ' · ' + d.time) + (d.note ? ' · ' + esc(d.note) : '') + (p.status !== 'linked' ? ' · ' + esc(T('not linked now')) : '') + '</small></span>' +
+          (p.status === 'linked' ? '<button type="button" class="btn ghost small" data-remind="' + esc(p.key) + '" data-d="' + esc(d.id) + '">' + esc(T('Remind again')) + '</button>' : '') +
+          '<button type="button" class="btn ghost small" data-done="' + esc(p.key) + '" data-d="' + esc(d.id) + '">✓ ' + esc(T('Done')) + '</button></li>';
+      }).join('') : '<li class="empty">' + esc(T('Nothing due. Dates you send in a prescription show up here.')) + '</li>';
+    }
+    $('#sf-due-range').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-r]'); if (!b) return; dueRange = +b.dataset.r;
+      for (const x of document.querySelectorAll('#sf-due-range button')) x.setAttribute('aria-pressed', String(x === b));
+      renderDue();
+    });
+    $('#sf-due').addEventListener('click', async (ev) => {
+      const done = ev.target.closest('[data-done]'), rem = ev.target.closest('[data-remind]');
+      const st = (t, bad) => { $('#sf-duestatus').textContent = t; $('#sf-duestatus').classList.toggle('bad', !!bad); };
+      if (done) { await CL.setDateStatus(done.dataset.done, done.dataset.d, 'done'); st(T('Marked done.')); return; }
+      if (!rem) return;
+      const p = await CL.patients.get(rem.dataset.remind), d = p && (p.dates || []).find((x) => x.id === rem.dataset.d); if (!d) return;
+      rem.disabled = true;
+      try {
+        await CL.sendToPatient(p, 'prescription', {remind: true, meds: [], habits: [], dates: [{kind: d.kind, date: d.date, time: d.time, note: d.note}], doctor: (CL.membership && CL.membership.name) || '', note: ''});
+        st(T('Reminder sent to {name}.', {name: p.name}));
+      } catch (e) { st(friendly(e), true); rem.disabled = false; }
+    });
     let restoreFor = null, restoreList = [];
     const pstatus = (t, bad) => { $('#sf-pstatus').textContent = t || ''; $('#sf-pstatus').classList.toggle('bad', !!bad); };
     $('#sf-patients').addEventListener('click', async (ev) => {
@@ -369,7 +418,8 @@
     /* ----- send a prescription: medicines, exercise and diet, dates (scan with AI or type) ----- */
     let sendFor = null;
     const SLOTN = [['morning', T('Morning')], ['afternoon', T('Afternoon')], ['night', T('Night')]];
-    const DKINDS = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+    const DKINDS = ['followup', 'screening', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+    const addUnit = (ymd, n, u) => { const [y, m, d] = ymd.split('-').map(Number); return ymdOf(u === 'y' ? new Date(y + n, m - 1, d) : u === 'm' ? new Date(y, m - 1 + n, d) : new Date(y, m - 1, d + n * (u === 'w' ? 7 : 1))); };
     const ymdOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); return ymdOf(new Date(y, m - 1, d + n)); };
     const kindOpts = (sel) => DKINDS.map((k) => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(App.apptLabel(k)) + '</option>').join('');
@@ -422,13 +472,18 @@
     $('#sf-s-repgo').addEventListener('click', () => {
       const from = $('#sf-s-repfrom').value, every = Math.max(1, +$('#sf-s-repevery').value || 7), n = Math.min(30, Math.max(1, +$('#sf-s-repcount').value || 1));
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { pstatus(T('Choose the first date.'), true); return; }
-      for (let i = 0; i < n && dates.children.length < 30; i++) dates.appendChild(dateRow({kind: $('#sf-s-repwhat').value, date: addDays(from, i * every), time: $('#sf-s-reptime').value || '09:00'}));
+      const unit = $('#sf-s-repunit').value;
+      for (let i = 0; i < n && dates.children.length < 30; i++) dates.appendChild(dateRow({kind: $('#sf-s-repwhat').value, date: addUnit(from, i * every, unit), time: $('#sf-s-reptime').value || '09:00'}));
       $('#sf-s-repbox').hidden = true; pstatus('');
     });
     $('#sf-s-rabies').addEventListener('click', () => {
       // Post-exposure rabies vaccine (intramuscular): days 0, 3, 7, 14 and 28. Staff can change any date.
       const d0 = prompt(T('Date of the first dose (day 0), as YYYY-MM-DD:'), ymdOf(new Date())); if (!d0 || !/^\d{4}-\d{2}-\d{2}$/.test(d0.trim())) return;
       [0, 3, 7, 14, 28].forEach((n, i) => dates.appendChild(dateRow({kind: 'vaccine', date: addDays(d0.trim(), n), time: '10:00', note: T('Rabies vaccine dose {n} of 5 (day {day})', {n: i + 1, day: n})})));
+    });
+    $('#sf-s-yearly').addEventListener('click', () => {
+      const d0 = prompt(T('Date of the next yearly check-up, as YYYY-MM-DD:'), addUnit(ymdOf(new Date()), 1, 'y')); if (!d0 || !/^\d{4}-\d{2}-\d{2}$/.test(d0.trim())) return;
+      for (let i = 0; i < 5; i++) dates.appendChild(dateRow({kind: 'screening', date: addUnit(d0.trim(), i, 'y'), time: '09:00', note: T('Yearly health check-up: blood tests, BP, sugar, eyes')}));
     });
     $('#sf-send').addEventListener('click', (ev) => { const b = ev.target.closest('[data-rmrow]'); if (b) b.closest('.medrow').remove(); });
     $('#sf-s-close').addEventListener('click', () => { $('#sf-send').hidden = true; sendFor = null; });

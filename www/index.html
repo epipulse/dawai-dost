@@ -191,10 +191,10 @@
       <button class="btn ghost small" type="button" id="sf-s-addhabit">+ Add exercise or diet advice</button>
       <h4>📅 Dates: follow-up, BP and sugar checks, injections, vaccines, tests</h4>
       <div id="sf-s-dates"></div>
-      <div class="row2"><button class="btn ghost small" type="button" id="sf-s-adddate">+ Add a date</button><button class="btn ghost small" type="button" id="sf-s-repeat">+ Repeat every few days</button><button class="btn ghost small" type="button" id="sf-s-rabies">💉 Rabies vaccine (day 0, 3, 7, 14, 28)</button></div>
+      <div class="row2"><button class="btn ghost small" type="button" id="sf-s-adddate">+ Add a date</button><button class="btn ghost small" type="button" id="sf-s-repeat">+ Repeat every few days</button><button class="btn ghost small" type="button" id="sf-s-rabies">💉 Rabies vaccine (day 0, 3, 7, 14, 28)</button><button class="btn ghost small" type="button" id="sf-s-yearly">🩻 Yearly check-up (5 years)</button></div>
       <div class="medrow" id="sf-s-repbox" hidden>
         <div class="two"><select id="sf-s-repwhat"></select><input type="time" id="sf-s-reptime" value="09:00"></div>
-        <div class="two"><label class="sub">First date <input type="date" id="sf-s-repfrom"></label><label class="sub">Every (days) <input type="number" id="sf-s-repevery" min="1" max="90" value="7"></label></div>
+        <div class="two"><label class="sub">First date <input type="date" id="sf-s-repfrom"></label><label class="sub">Every <span class="two"><input type="number" id="sf-s-repevery" min="1" max="365" value="7"><select id="sf-s-repunit"><option value="d">days</option><option value="w">weeks</option><option value="m">months</option><option value="y">years</option></select></span></label></div>
         <div class="two"><label class="sub">How many times <input type="number" id="sf-s-repcount" min="1" max="30" value="4"></label><button class="btn small" type="button" id="sf-s-repgo">Add these dates</button></div>
       </div>
       <h4>Doctor and note</h4>
@@ -206,6 +206,13 @@
     <button class="btn ghost small" type="button" id="sf-s-close">Close</button>
   </div>
   <p class="note" id="sf-pstatus" role="status"></p>
+</section>
+<section class="card staff-only" id="sf-due-card" hidden>
+  <h2>📅 Follow-ups due</h2>
+  <p class="sub">Dates you sent to patients: follow-up visits, BP and sugar checks, vaccines, tests and yearly check-ups. Overdue ones are at the top. Saved on this device.</p>
+  <div class="seg" id="sf-due-range" role="group" aria-label="Show"><button type="button" data-r="7" aria-pressed="false">Next 7 days</button><button type="button" data-r="30" aria-pressed="true">Next 30 days</button><button type="button" data-r="365" aria-pressed="false">All</button></div>
+  <ul class="cl-list" id="sf-due"></ul>
+  <p class="note" id="sf-duestatus" role="status"></p>
 </section>
 <section class="card staff-only" id="sf-backup-card" hidden>
   <h2>Patient backups</h2>

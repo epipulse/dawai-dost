@@ -175,6 +175,7 @@
     await cancelPairCode(req.code);
     await sendToOrg(req.orgId, 'pair_accept', {requestId: req.id, personId: person.id, name: person.name, linkedBy: req.staffName, share: link.share});
     emit('linked', link);
+    setTimeout(() => sendSummaries().catch(() => {}), 8000); // first update, once the hospital has saved the link
     return link;
   }
   async function markMessage(id) { const m = pstate.messages.find((x) => x.id === id); if (m) { m.done = Date.now(); await savePatient(); } }
@@ -208,6 +209,21 @@
     if (!on) delete pstate.sent[orgId + '|' + personId];
     await savePatient();
     if (on) await backupNow(true);
+  }
+  /** Once a day, tell each linked hospital how this person is doing, if they allowed sharing the medicine log. */
+  async function sendSummaries() {
+    const App = window.DDApp; if (!App || !me) return 0;
+    const day = new Date().toISOString().slice(0, 10); let n = 0;
+    pstate.summaryDay = pstate.summaryDay || {};
+    for (const link of pstate.links) {
+      if (!link.share || link.share.log === false) continue;
+      const k = link.orgId + '|' + link.personId; if (pstate.summaryDay[k] === day) continue;
+      if (Date.now() - (link.linkedAt || 0) < 5000) continue; // too soon: the hospital may not have the link yet
+      const a = App.adherence(link.personId); if (!a) continue;
+      try { await sendToOrg(link.orgId, 'adherence', Object.assign({personId: link.personId, day}, a)); pstate.summaryDay[k] = day; n++; } catch (e) { /* next time */ }
+    }
+    if (n) await savePatient();
+    return n;
   }
   let backupBusy = null;
   /** Send each switched-on link a locked copy of that person, if it changed (or once a week anyway). */
@@ -341,6 +357,13 @@
       emit('patients'); emit('backup', rec);
       return;
     }
+    if (env.type === 'adherence') {
+      const n = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
+      rec.summary = {at: Date.now(), day: String(body.day || '').slice(0, 10), pct: body.pct == null ? null : n(body.pct, 100), streak: n(body.streak, 100000), best: n(body.best, 100000),
+        meds: n(body.meds, 100), taken: n(body.taken, 10000), total: n(body.total, 10000), next: /^\d{4}-\d{2}-\d{2}$/.test(body.next || '') ? body.next : ''};
+      await patients.put(rec); emit('patients');
+      return;
+    }
     if (env.type === 'unpair') { rec.status = 'unlinked'; rec.unlinkedAt = Date.now(); await patients.put(rec); emit('patients'); return; }
     rec.messages = (rec.messages || []).concat({id: env.id, type: env.type, body, sentAt: env.sentAt, at: Date.now()}).slice(-1000);
     rec.lastHeard = Date.now();
@@ -352,6 +375,26 @@
     if (!membership) throw err(T('Sign in first.'), 'not_signed_in');
     if (rec.status !== 'linked') throw err(T('This patient is not linked.'), 'not_linked');
     await sendTo(rec.patientUid, rec.pk, 'msg', membership.orgId, type, Object.assign({personId: rec.personId}, body));
+    if (type === 'prescription') {
+      // Kept on this device only, so staff can follow up: what was sent, and each date to check on.
+      const r = (await patients.get(rec.key)) || rec, at = Date.now();
+      r.history = [{at, by: membership.name, meds: (body.meds || []).length, habits: (body.habits || []).length, dates: (body.dates || []).length,
+        names: (body.meds || []).map((m) => m.name).slice(0, 20), doctor: body.doctor || '', remind: !!body.remind}].concat(r.history || []).slice(0, 30);
+      if (!body.remind) {
+        const keyOf = (d) => d.kind + '|' + d.date;
+        const old = (r.dates || []).filter((d) => !(body.dates || []).some((n) => keyOf(n) === keyOf(d)));
+        r.dates = old.concat((body.dates || []).map((d) => ({id: at.toString(36) + Math.random().toString(36).slice(2, 6), kind: d.kind, date: d.date, time: d.time, note: d.note || '', status: 'planned', sentAt: at})))
+          .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(-200);
+      }
+      await patients.put(r); emit('patients');
+    }
+  }
+  /** Staff: mark a follow-up date done (or planned again). */
+  async function setDateStatus(key, id, status) {
+    const r = await patients.get(key); if (!r) return;
+    const d = (r.dates || []).find((x) => x.id === id); if (!d) return;
+    d.status = status; d.doneAt = status === 'done' ? Date.now() : 0;
+    await patients.put(r); emit('patients');
   }
 
   /** Every backup this device knows: stored with patients, plus files in the Windows backup folder. */
@@ -401,13 +444,13 @@
     get keys() { return keys; },
     get me() { return me; },
     // patient
-    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg, setBackup, backupNow, dropRestore, markMessage,
+    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg, setBackup, backupNow, dropRestore, markMessage, sendSummaries,
     get restores() { return (pstate.restores || []).slice(); },
     get links() { return pstate.links.slice(); },
     get pending() { return pstate.pending.slice(); },
     get messages() { return pstate.messages.slice(); },
     // staff
-    startStaff, signInWithIdToken, signInPopup, signOut, useThisDevice, scanned, sendToPatient, patients, allBackups, sendBackup,
+    setDateStatus, startStaff, signInWithIdToken, signInPopup, signOut, useThisDevice, scanned, sendToPatient, patients, allBackups, sendBackup,
     get membership() { return membership; }, keepsBackups,
     listMembers, addMember, removeMember
   };

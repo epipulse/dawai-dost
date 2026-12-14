@@ -1359,8 +1359,8 @@ showPage(location.hash.slice(1), true);
 /* ---------- start ---------- */
 const cleanMeds = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.id && x.name && Array.isArray(x.slots)).map((x) => ({...x, slots: [...x.slots]}));
 const cleanStats = (x) => (x && typeof x === 'object' ? {cur: +x.cur || 0, best: +x.best || 0, hcur: +x.hcur || 0, hbest: +x.hbest || 0, last: /^\d{4}-\d{2}-\d{2}$/.test(x.last || '') ? x.last : '', old: +x.old || 0, seen: Array.isArray(x.seen) ? x.seen.map(String).slice(0, 500) : []} : undefined);
-const APPT_KINDS = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
-const apptLabel = (k) => ({followup: '🩺 ' + T('Follow-up visit'), bp: '❤️ ' + T('Check blood pressure (BP)'), sugar: '🩸 ' + T('Check blood sugar (RBS)'), injection: '💉 ' + T('Injection'),
+const APPT_KINDS = ['followup', 'screening', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+const apptLabel = (k) => ({followup: '🩺 ' + T('Follow-up visit'), screening: '🩻 ' + T('Yearly health check-up'), bp: '❤️ ' + T('Check blood pressure (BP)'), sugar: '🩸 ' + T('Check blood sugar (RBS)'), injection: '💉 ' + T('Injection'),
   vaccine: '💉 ' + T('Vaccine dose'), test: '🧪 ' + T('Test'), refill: '💊 ' + T('Refill medicines'), other: '📌 ' + T('Reminder')})[k] || '📌 ' + T('Reminder');
 const cleanAppts = (a) => (Array.isArray(a) ? a.filter((x) => x && x.id && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && /^\d{2}:\d{2}$/.test(x.time || ''))
   .map((x) => ({id: String(x.id), kind: APPT_KINDS.includes(x.kind) ? x.kind : 'other', date: x.date, time: x.time, note: String(x.note || '').slice(0, 300), org: String(x.org || '').slice(0, 120), alerted: !!x.alerted})).slice(-50) : []);
@@ -1432,6 +1432,21 @@ window.DDApp = {
     p.appts = cleanAppts((p.appts || []).filter((x) => !(x.date === a.date && x.time === a.time && x.kind === a.kind)).concat({...a, id: newId('a')}));
     renderAll(); save('people');
     return p;
+  },
+  /** Short summary a linked hospital may see (only if the person allowed sharing the medicine log). */
+  adherence(pid) {
+    const p = personById(pid); if (!p) return null;
+    const meds = p.meds.filter((m) => !isHabit(m) && m.slots.length);
+    let total = 0, taken = 0, days = 0;
+    for (let i = 1; i <= 7; i++) {
+      const d = addDays(today(), -i), lg = (st.days[d] || {})[p.id];
+      if (!lg && !Object.keys(st.days).some((k) => k < d)) continue; // before the app was used
+      days++;
+      for (const m of meds) for (const sl of m.slots) { total++; if (lg && lg.taken && lg.taken[m.id + '|' + sl]) taken++; }
+    }
+    const s = bdStats(p);
+    return {meds: meds.length, days, total, taken, pct: total ? Math.round(100 * taken / total) : null, streak: s.streak || 0, best: s.best || 0,
+      next: ((p.appts || []).filter((a) => a.date >= today()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0] || {}).date || ''};
   },
   stopMeds(pid, ids) { const p = personById(pid); if (!p) return; p.meds = p.meds.filter((m) => !ids.includes(m.id)); renderAll(); save('people'); },
   apptLabel, untilFrom,

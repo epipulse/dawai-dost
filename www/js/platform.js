@@ -260,7 +260,7 @@
           });
         }
       }
-      const KIND = {followup: T('Follow-up visit'), bp: T('Check blood pressure (BP)'), sugar: T('Check blood sugar (RBS)'), injection: T('Injection'), vaccine: T('Vaccine dose'), test: T('Test'), refill: T('Refill medicines'), other: T('Reminder')};
+      const KIND = {followup: T('Follow-up visit'), screening: T('Yearly health check-up'), bp: T('Check blood pressure (BP)'), sugar: T('Check blood sugar (RBS)'), injection: T('Injection'), vaccine: T('Vaccine dose'), test: T('Test'), refill: T('Refill medicines'), other: T('Reminder')};
       let aid = 5000;
       for (const p of people) for (const a of p.appts || []) {
         const [y, mo, d] = a.date.split('-').map(Number), [h, mi] = a.time.split(':').map(Number);
