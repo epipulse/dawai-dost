@@ -27,7 +27,8 @@
         '<li><span><b>' + esc(l.orgName) + '</b><small>' + esc([l.orgType, l.orgCity].filter(Boolean).join(' · ')) + ' · ' + esc(l.linkedBy ? T('linked {date} by {name}', {date: fmtDate(l.linkedAt), name: l.linkedBy}) : T('linked {date}', {date: fmtDate(l.linkedAt)})) + '</small></span>' +
         '<button type="button" class="btn ghost small" data-unlink="' + esc(l.orgId) + '">' + esc(T('Unlink')) + '</button>' +
         '<label class="bktick"><input type="checkbox" data-bk="' + esc(l.orgId) + '"' + (l.backup ? ' checked' : '') + '> ' + esc(T('Keep a locked backup here')) +
-        (l.backup && l.backupAt ? ' <small>(' + esc(T('last: {date}', {date: fmtDate(l.backupAt)})) + ')</small>' : '') + '</label></li>').join('')
+        (l.backup && l.backupAt ? ' <small>(' + esc(T('last: {date}', {date: fmtDate(l.backupAt)})) + ')</small>' : '') + '</label>' +
+        (l.backup && l.noBackupDevice ? '<small class="note">' + esc(T('Waiting: this hospital keeps backups on its Windows computer, which is not set up yet. Your phone will send it later.')) + '</small>' : '') + '</li>').join('')
         : '<li class="empty">' + esc(T('Not linked to any hospital or pharmacy yet.')) + '</li>';
       const req = CL.pending.find((r) => r.personId === p.id) || CL.pending[0];
       showConsent(req);
@@ -248,7 +249,7 @@
       const ready = r.state === 'ready';
       $('#sf-scan-card').hidden = !ready; $('#sf-patients-card').hidden = !ready;
       $('#sf-team-card').hidden = !ready;
-      $('#sf-backup-card').hidden = !ready;
+      $('#sf-backup-card').hidden = !ready || !CL.keepsBackups();
       if (ready) showFolder();
       $('#sf-addform').hidden = !(ready && r.membership.role === 'manager');
       if (r.state === 'not_member') $('#sf-notmember-text').textContent = T('{email} is not approved for Dawai Dost Care. Ask your organisation\'s manager or the Dawai Dost admin to add this email.', {email: r.email || T('This account')});
@@ -340,7 +341,7 @@
         (p.linkedAt ? ' · ' + esc(fmtDate(p.linkedAt)) : '') + (p.linkedBy ? ' · ' + esc(T('by {name}', {name: p.linkedBy})) : '') +
         (p.lastBackupAt ? ' · ' + esc(T('backup {date}', {date: fmtDate(p.lastBackupAt)})) : '') + '</small></span>' +
         (p.status === 'linked' ? '<button type="button" class="btn small" data-send="' + esc(p.key) + '">' + esc(T('Send prescription')) + '</button>' +
-          '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') +
+          (CL.keepsBackups() ? '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') : '') +
         '<span class="pill ' + esc(p.status || '') + '">' + esc(p.status === 'linked' ? '✓' : p.status === 'pending' ? '…' : '×') + '</span></li>').join('')
         : '<li class="empty">' + esc(T('No patients yet. Scan a patient\'s QR code to link them.')) + '</li>';
     }

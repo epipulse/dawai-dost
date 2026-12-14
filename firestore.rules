@@ -36,8 +36,9 @@ service cloud.firestore {
       match /devices/{uid} {
         allow read: if signedIn();
         allow create, update: if isMember(orgId) && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['pk', 'at'])
-          && request.resource.data.pk is string && request.resource.data.pk.size() == 44;
+          && request.resource.data.keys().hasOnly(['pk', 'at', 'backup'])
+          && request.resource.data.pk is string && request.resource.data.pk.size() == 44
+          && (!('backup' in request.resource.data) || request.resource.data.backup is bool);
         allow delete: if (isMember(orgId) && request.auth.uid == uid) || isManager(orgId) || isAdmin();
       }
       // Which member owns which device (so a manager can remove a person's devices). Members only.

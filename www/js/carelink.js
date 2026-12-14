@@ -69,7 +69,7 @@
     for (const p of packets) await Cloud.add('inbox/' + uid + '/msgs', msgDoc(kind, orgId, p, extra));
   }
   async function orgDevices(orgId) {
-    return (await Cloud.list('orgs/' + orgId + '/devices')).filter((d) => d.data && d.data.pk).map((d) => ({uid: d.id, pk: d.data.pk}));
+    return (await Cloud.list('orgs/' + orgId + '/devices')).filter((d) => d.data && d.data.pk).map((d) => ({uid: d.id, pk: d.data.pk, backup: d.data.backup !== false}));
   }
 
   /* ---------- receiving ---------- */
@@ -222,18 +222,20 @@
         const k = link.orgId + '|' + link.personId, h = B.hash(JSON.stringify(data)), last = pstate.sent[k] || {};
         if (!force && last.h === h && Date.now() - (last.at || 0) < 7 * 864e5) continue;
         const blob = await B.lock(data, await App.recoveryCode(true));
-        await sendToOrg(link.orgId, 'backup', {personId: link.personId, blob, at: Date.now()});
+        const got = await sendToOrg(link.orgId, 'backup', {personId: link.personId, blob, at: Date.now()});
+        link.noBackupDevice = !got; // the organisation has no computer that keeps backups yet
+        if (!got) continue;
         pstate.sent[k] = {h, at: Date.now()}; link.backupAt = Date.now(); n++;
       }
-      if (n) { await savePatient(); emit('backup_sent', n); }
+      await savePatient(); emit('backup_sent', n);
       return n;
     })().finally(() => { backupBusy = null; });
     return backupBusy;
   }
 
-  /** Patient -> every device of a linked organisation. */
+  /** Patient -> every device of a linked organisation. Backups go only to devices that keep them (computers, not phones). */
   async function sendToOrg(orgId, type, body) {
-    const devs = await orgDevices(orgId);
+    const devs = (await orgDevices(orgId)).filter((d) => type !== 'backup' || d.backup);
     for (const d of devs) await sendTo(d.uid, d.pk, 'msg', orgId, type, body);
     return devs.length;
   }
@@ -284,14 +286,15 @@
     await getKeys();
     const dev = await Cloud.get('orgs/' + membership.orgId + '/devices/' + me.uid).catch(() => null);
     if (dev && dev.pk && dev.pk !== keys.publicKey) return {state: 'moved', membership};
-    if (!dev) await registerDevice();
+    if (!dev || (dev.backup !== false) !== keepsBackups()) await registerDevice();
     listenInbox(staffDispatch);
     return {state: 'ready', membership};
   }
   /** Make this device the one that receives messages for this login (one device per login for now). */
+  const keepsBackups = () => !Platform.native;
   async function registerDevice() {
     await getKeys();
-    await Cloud.set('orgs/' + membership.orgId + '/devices/' + me.uid, {pk: keys.publicKey, at: Cloud.now()});
+    await Cloud.set('orgs/' + membership.orgId + '/devices/' + me.uid, {pk: keys.publicKey, backup: keepsBackups(), at: Cloud.now()});
     await Cloud.set('orgs/' + membership.orgId + '/deviceOwners/' + me.uid, {email: me.email, name: membership.name, at: Cloud.now()});
   }
   async function useThisDevice() { await registerDevice(); return startStaff(); }
@@ -325,6 +328,7 @@
     }
     if (!rec.pk || rec.pk !== env.fromKey) return; // only the linked patient's own key
     if (env.type === 'backup') {
+      if (!keepsBackups()) return; // phones do not store patients' backups
       if (typeof body.blob !== 'string' || body.blob.length > 2e6) return;
       const at = Number(body.at) || Date.now();
       rec.backups = [{at, blob: body.blob, size: body.blob.length}].concat((rec.backups || []).filter((b) => b.at !== at)).slice(0, 3);
@@ -404,7 +408,7 @@
     get messages() { return pstate.messages.slice(); },
     // staff
     startStaff, signInWithIdToken, signInPopup, signOut, useThisDevice, scanned, sendToPatient, patients, allBackups, sendBackup,
-    get membership() { return membership; },
+    get membership() { return membership; }, keepsBackups,
     listMembers, addMember, removeMember
   };
 })();
