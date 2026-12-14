@@ -177,6 +177,7 @@
     emit('linked', link);
     return link;
   }
+  async function markMessage(id) { const m = pstate.messages.find((x) => x.id === id); if (m) { m.done = Date.now(); await savePatient(); } }
   async function dropRestore(id) { pstate.restores = (pstate.restores || []).filter((r) => r.id !== id); await savePatient(); }
   async function declinePair(reqId) {
     const req = pstate.pending.find((p) => p.id === reqId);
@@ -396,7 +397,7 @@
     get keys() { return keys; },
     get me() { return me; },
     // patient
-    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg, setBackup, backupNow, dropRestore,
+    startPatient, newPairCode, cancelPairCode, acceptPair, declinePair, unlink, sendToOrg, setBackup, backupNow, dropRestore, markMessage,
     get restores() { return (pstate.restores || []).slice(); },
     get links() { return pstate.links.slice(); },
     get pending() { return pstate.pending.slice(); },

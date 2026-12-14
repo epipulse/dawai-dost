@@ -227,3 +227,19 @@ details.sep summary{cursor:pointer;font-weight:600;color:var(--teal)}
 /* a setting opened from the menu fills the screen */
 body.sheet-open main.wrap > *:not(.sheet-on){display:none !important}
 .sheetback{align-self:flex-start}
+
+/* Care app: send a prescription or reminder */
+.sendform{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sendform input,.sendform select,.sendform textarea{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:2px solid var(--line);border-radius:12px;background:transparent;color:inherit;width:100%;box-sizing:border-box}
+.medrow{border:2px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.medrow .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.medrow .hrow{display:flex;gap:8px;align-items:center}.medrow .hrow input{flex:1}
+/* Patient app: incoming from the hospital */
+.inbox{display:flex;flex-direction:column;gap:12px}
+.inmsg{border:2px solid var(--teal);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.inmsg h3{margin:0;font-size:19px}
+.sendform h4{margin:10px 0 0;font-size:17px}.scanbox{display:flex;flex-direction:column;gap:6px}
+.medrow .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}@media (max-width:480px){.medrow .three{grid-template-columns:1fr 1fr}}
+.medrow label.sub{display:flex;flex-direction:column;gap:2px}
+.inmsg h4{margin:6px 0 0;font-size:16px}.rxi .warn{color:var(--red);font-weight:600}
+.pill.bad{background:var(--red);color:#fff}.pill.warn{background:#F2B33D;color:#1d1d1d}

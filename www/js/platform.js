@@ -260,6 +260,15 @@
           });
         }
       }
+      const KIND = {followup: T('Follow-up visit'), bp: T('Check blood pressure (BP)'), sugar: T('Check blood sugar (RBS)'), injection: T('Injection'), vaccine: T('Vaccine dose'), test: T('Test'), refill: T('Refill medicines'), other: T('Reminder')};
+      let aid = 5000;
+      for (const p of people) for (const a of p.appts || []) {
+        const [y, mo, d] = a.date.split('-').map(Number), [h, mi] = a.time.split(':').map(Number);
+        const at = new Date(y, mo - 1, d, h, mi), eve = new Date(y, mo - 1, d - 1, 19, 0);
+        const title = (KIND[a.kind] || KIND.other) + ' · ' + p.name, body = (a.org ? a.org + ': ' : '') + (a.note || '');
+        if (eve > new Date() && aid < 5400) list.push({id: aid++, channelId: 'medicine', title: T('Tomorrow at {time}', {time: a.time}) + ': ' + title, body, schedule: {at: eve, allowWhileIdle: true}, extra: {pid: p.id, appt: a.id}});
+        if (at > new Date() && aid < 5400) list.push({id: aid++, channelId: 'medicine', title: T('Now') + ': ' + title, body, schedule: {at, allowWhileIdle: true}, extra: {pid: p.id, appt: a.id}});
+      }
       if (list.length) await Notes.schedule({notifications: list});
       return true;
     } catch (e) { console.warn('reminders', e); return false; }

@@ -138,12 +138,102 @@
     CL.on('linked', renderLinks);
     App.onRender(renderLinks);
 
+    /* ----- prescriptions and reminders sent by a linked hospital -----
+       Nothing is added until the person ticks "I have checked" and taps Add. A new prescription can also stop
+       older medicines it does not list, but only the ones the person ticks (none are ticked to start). */
+    const FOOD = {before: T('before food'), after: T('after food')};
+    const SL = ['morning', 'afternoon', 'night'];
+    const DK = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+    const clip = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const isYmd = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), isHm = (x) => /^\d{2}:\d{2}$/.test(x || '');
+    const dayText = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); try { return new Date(y, m - 1, d).toLocaleDateString(LOCALE, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return ymd; } };
+    const monText = (ym) => { const [y, m] = String(ym).split('-').map(Number); try { return new Date(y, m - 1, 1).toLocaleDateString(LOCALE, {month: 'short', year: 'numeric'}); } catch (e) { return ym; } };
+    const expired = (ym) => { const [y, m] = String(ym).split('-').map(Number); return new Date(y, m, 0, 23, 59) < Date.now(); };
+    const slotsOf = (a) => (Array.isArray(a) ? a : []).filter((x) => SL.includes(x));
+    function cleanRx(b) {
+      b = b || {};
+      const meds = (Array.isArray(b.meds) ? b.meds : []).slice(0, 20).filter((x) => x && x.name).map((x) => ({name: clip(x.name, 80).trim(), purpose: clip(x.purpose, 60),
+        slots: slotsOf(x.slots), food: x.food === 'before' || x.food === 'after' ? x.food : '', duration: clip(x.duration, 30), expiry: /^\d{4}-\d{2}$/.test(x.expiry || '') ? x.expiry : ''}));
+      const habits = (Array.isArray(b.habits) ? b.habits : []).slice(0, 10).filter((x) => x && x.name).map((x) => ({name: clip(x.name, 80).trim(), slots: slotsOf(x.slots), habit: true}));
+      const dates = (Array.isArray(b.dates) ? b.dates : []).slice(0, 30).filter((x) => x && isYmd(x.date)).map((x) => ({kind: DK.includes(x.kind) ? x.kind : 'other', date: x.date, time: isHm(x.time) ? x.time : '09:00', note: clip(x.note, 120)}))
+        .sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+      return meds.length || habits.length || dates.length ? {meds, habits, dates, doctor: clip(b.doctor, 80), note: clip(b.note, 300)} : null;
+    }
+    function cleanRem(b) { // older single reminders
+      if (!b || !isYmd(b.date) || !isHm(b.time)) return null;
+      return {meds: [], habits: [], dates: [{kind: DK.includes(b.kind) ? b.kind : 'other', date: b.date, time: b.time, note: clip(b.note, 120)}], doctor: '', note: ''};
+    }
+    function inboxItems() {
+      return CL.messages.filter((m) => !m.done && (m.type === 'prescription' || m.type === 'reminder')).map((m) => {
+        const link = CL.links.find((l) => l.orgId === m.orgId && l.personId === (m.body || {}).personId) || CL.links.find((l) => l.orgId === m.orgId);
+        const person = App.personById((m.body || {}).personId) || (link && App.personById(link.personId)) || App.current();
+        return {m, org: link ? link.orgName : T('Your hospital'), person, rx: m.type === 'prescription' ? cleanRx(m.body) : cleanRem(m.body)};
+      }).filter((x) => x.rx);
+    }
+    const tickRow = (grp, i, on, html) => '<label class="rxi"><input type="checkbox"' + (on ? ' checked' : '') + ' data-g="' + grp + '" data-i="' + i + '"><div>' + html + '</div></label>';
+    function renderInbox() {
+      const items = inboxItems(), p = App.current(), today = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      $('#cl-inbox-list').innerHTML = items.map((x) => {
+        const r = x.rx, names = r.meds.concat(r.habits).map((m) => m.name.toLowerCase());
+        const older = x.person.meds.filter((m) => (m.src === 'care' || m.src === 'rx') && !names.includes(m.name.toLowerCase()));
+        return '<div class="inmsg" data-msg="' + esc(x.m.id) + '"><h3>' + (x.m.type === 'reminder' ? '📅 ' + esc(T('New reminder')) : '📋 ' + esc(T('New prescription'))) + (r.doctor ? ' · ' + esc(r.doctor) : '') + '</h3>' +
+          '<small class="sub">' + esc(T('From {org} for {name}', {org: x.org, name: x.person.name})) + ' · ' + esc(fmtDate(x.m.sentAt || x.m.at)) + '</small>' +
+          (r.meds.length ? '<h4>💊 ' + esc(T('Medicines')) + '</h4>' + r.meds.map((d, i) => tickRow('m', i, !(d.expiry && expired(d.expiry)), '<b>' + esc(d.name) + '</b><span>' +
+            esc([d.slots.length ? d.slots.map(App.slotLabel).join(', ') : T('only when needed'), FOOD[d.food], d.duration, d.purpose].filter(Boolean).join(' · ')) + '</span>' +
+            (d.expiry ? '<span' + (expired(d.expiry) ? ' class="warn"' : '') + '>' + esc(expired(d.expiry) ? T('⚠️ Expired {date}: do not take it, ask the pharmacy', {date: monText(d.expiry)}) : T('Expires {date}', {date: monText(d.expiry)})) + '</span>' : ''))).join('') : '') +
+          (r.habits.length ? '<h4>🌱 ' + esc(T('Exercise and diet')) + '</h4>' + r.habits.map((h, i) => tickRow('h', i, true, '<b>' + esc(h.name) + '</b><span>' + esc(h.slots.map(App.slotLabel).join(', ')) + '</span>')).join('') : '') +
+          (r.dates.length ? '<h4>📅 ' + esc(T('Dates')) + '</h4>' + r.dates.map((d, i) => tickRow('d', i, d.date >= today, '<b>' + esc(App.apptLabel(d.kind)) + '</b><span>' + esc(dayText(d.date) + ' · ' + d.time) + (d.note ? ' · ' + esc(d.note) : '') + '</span>')).join('') : '') +
+          (r.note ? '<p class="sub">📝 ' + esc(r.note) + '</p>' : '') +
+          (older.length ? '<details><summary>' + esc(T('Stop older medicines not in this prescription? ({n})', {n: older.length})) + '</summary><p class="note">' + esc(T('Only tick a medicine if the doctor told you to stop it.')) + '</p>' +
+            older.map((m) => '<label class="rxi"><input type="checkbox" data-stop="' + esc(m.id) + '"><div><b>' + esc(m.name) + '</b><span>' + esc(T('Stop and remove from the list')) + '</span></div></label>').join('') + '</details>' : '') +
+          '<label class="habit rxok"><input type="checkbox" data-ok> <span>' + esc(T('I have checked these with the doctor\'s prescription.')) + '</span></label>' +
+          '<div class="row2"><button class="btn" type="button" data-act="add" disabled>' + esc(T('Add to {name}\'s list', {name: x.person.name})) + '</button>' +
+          '<button class="btn ghost small" type="button" data-act="drop">' + esc(T('Not now')) + '</button></div></div>';
+      }).join('');
+      const appts = (p.appts || []).filter((a) => a.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      $('#cl-appts').innerHTML = appts.map((a) => '<li><span><b>' + esc(App.apptLabel(a.kind)) + '</b><small>' + esc(dayText(a.date)) + ' · ' + esc(a.time) + (a.org ? ' · ' + esc(a.org) : '') + (a.note ? ' · ' + esc(a.note) : '') + '</small></span>' +
+        '<button type="button" class="btn ghost small" data-rmappt="' + esc(a.id) + '">' + esc(T('Remove')) + '</button></li>').join('');
+      $('#cl-appts-box').hidden = !appts.length;
+      $('#cl-inbox').hidden = !items.length && !appts.length;
+    }
+    $('#cl-inbox').addEventListener('change', (ev) => {
+      const ok = ev.target.closest('[data-ok]'); if (!ok) return;
+      ok.closest('.inmsg').querySelector('[data-act="add"]').disabled = !ok.checked;
+    });
+    $('#cl-inbox').addEventListener('click', async (ev) => {
+      const rm = ev.target.closest('[data-rmappt]');
+      if (rm) { if (confirm(T('Remove this reminder?'))) App.removeAppt(App.current().id, rm.dataset.rmappt); return; }
+      const b = ev.target.closest('[data-act]'); if (!b) return;
+      const box = b.closest('[data-msg]'), x = inboxItems().find((i) => i.m.id === box.dataset.msg); if (!x) return;
+      if (b.dataset.act === 'add') {
+        const pick = (g, list) => [...box.querySelectorAll('input[data-g="' + g + '"]:checked')].map((c) => list[+c.dataset.i]);
+        const m = pick('m', x.rx.meds), h = pick('h', x.rx.habits), d = pick('d', x.rx.dates);
+        const stop = [...box.querySelectorAll('input[data-stop]:checked')].map((c) => c.dataset.stop);
+        if (stop.length) App.stopMeds(x.person.id, stop);
+        if (m.length || h.length) App.addMeds(x.person.id, m.concat(h), 'care');
+        for (const one of d) App.addAppt(x.person.id, Object.assign({org: x.org}, one));
+        const msg = T('Added for {name}: {m} medicines, {h} advice, {d} dates. Reminders are set.', {name: x.person.name, m: m.length, h: h.length, d: d.length}) + (stop.length ? ' ' + T('{n} older medicines stopped.', {n: stop.length}) : '');
+        status(msg); App.say(msg);
+      }
+      await CL.markMessage(x.m.id);
+      renderInbox();
+    });
+    CL.on('message', (env) => {
+      renderInbox();
+      if (env && (env.type === 'prescription' || env.type === 'reminder')) {
+        const t = T('A new prescription has come from your hospital. Please check it.');
+        App.say(t); if (Platform.notify) Platform.notify(T('Dawai Dost'), t);
+      }
+    });
+    App.onRender(renderInbox);
+
     CL.startPatient().then((r) => {
       $('#cl-off').hidden = r.state !== 'off';
       $('#cl-on').hidden = r.state !== 'ready';
-      renderLinks();
+      renderLinks(); renderInbox();
+      setTimeout(() => App.tidyPeople(), 1500); // after the saved lists have loaded
       if (r.state === 'ready') { offerRestore(); CL.backupNow(false).catch(() => {}); }
-    }).catch((e) => { $('#cl-off').hidden = false; $('#cl-off').textContent = T('Hospital links could not start: {error}', {error: friendly(e)}); });
+    }).catch((e) => { setTimeout(() => App.tidyPeople(), 1500); $('#cl-off').hidden = false; $('#cl-off').textContent = T('Hospital links could not start: {error}', {error: friendly(e)}); });
   }
 
   /* ================= STAFF ================= */
@@ -249,7 +339,8 @@
         '<li><span><b>' + esc(p.name || T('Patient')) + '</b><small>' + esc(STATUS[p.status] || p.status || '') +
         (p.linkedAt ? ' · ' + esc(fmtDate(p.linkedAt)) : '') + (p.linkedBy ? ' · ' + esc(T('by {name}', {name: p.linkedBy})) : '') +
         (p.lastBackupAt ? ' · ' + esc(T('backup {date}', {date: fmtDate(p.lastBackupAt)})) : '') + '</small></span>' +
-        (p.status === 'linked' ? '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') +
+        (p.status === 'linked' ? '<button type="button" class="btn small" data-send="' + esc(p.key) + '">' + esc(T('Send prescription')) + '</button>' +
+          '<button type="button" class="btn ghost small" data-sendbk="' + esc(p.key) + '">' + esc(T('Send backup')) + '</button>' : '') +
         '<span class="pill ' + esc(p.status || '') + '">' + esc(p.status === 'linked' ? '✓' : p.status === 'pending' ? '…' : '×') + '</span></li>').join('')
         : '<li class="empty">' + esc(T('No patients yet. Scan a patient\'s QR code to link them.')) + '</li>';
     }
@@ -273,6 +364,108 @@
       catch (e) { pstatus(friendly(e), true); b.disabled = false; }
     });
     $('#sf-r-close').addEventListener('click', () => { $('#sf-restore').hidden = true; });
+
+    /* ----- send a prescription: medicines, exercise and diet, dates (scan with AI or type) ----- */
+    let sendFor = null;
+    const SLOTN = [['morning', T('Morning')], ['afternoon', T('Afternoon')], ['night', T('Night')]];
+    const DKINDS = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+    const ymdOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); return ymdOf(new Date(y, m - 1, d + n)); };
+    const kindOpts = (sel) => DKINDS.map((k) => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(App.apptLabel(k)) + '</option>').join('');
+    const slotBoxes = (on) => '<div class="slots">' + SLOTN.map(([v, l]) => '<label><input type="checkbox" value="' + v + '"' + (on.includes(v) ? ' checked' : '') + '>' + esc(l) + '</label>').join('') + '</div>';
+    function medRow(m) {
+      m = m || {slots: ['morning']};
+      const d = document.createElement('div'); d.className = 'medrow';
+      d.innerHTML = '<div class="hrow"><input type="text" data-f="name" maxlength="80" placeholder="' + esc(T('Medicine name and strength, e.g. Metformin 500 mg')) + '"><button type="button" class="btn ghost small" data-rmrow aria-label="' + esc(T('Remove')) + '">✕</button></div>' +
+        (m.unsure ? '<p class="note bad">' + esc(T('Hard to read: please check')) + '</p>' : '') + slotBoxes(m.slots || []) +
+        '<div class="three"><select data-f="food"><option value="">' + esc(T('Food: any time')) + '</option><option value="before">' + esc(T('Before food')) + '</option><option value="after">' + esc(T('After food')) + '</option></select>' +
+        '<input type="text" data-f="duration" maxlength="30" placeholder="' + esc(T('How long, e.g. 30 days')) + '">' +
+        '<label class="sub">' + esc(T('Expiry (strip given)')) + '<input type="month" data-f="expiry"></label></div>' +
+        '<input type="text" data-f="purpose" maxlength="60" placeholder="' + esc(T('What it is for, e.g. sugar (optional)')) + '">';
+      d.querySelector('[data-f=name]').value = m.name || ''; d.querySelector('[data-f=food]').value = m.food || '';
+      d.querySelector('[data-f=duration]').value = m.duration || ''; d.querySelector('[data-f=purpose]').value = m.purpose || '';
+      return d;
+    }
+    function habitRow(h) {
+      const d = document.createElement('div'); d.className = 'medrow';
+      d.innerHTML = '<div class="hrow"><input type="text" data-f="name" maxlength="80" placeholder="' + esc(T('e.g. Walk 30 minutes, Less salt, Yoga')) + '"><button type="button" class="btn ghost small" data-rmrow aria-label="' + esc(T('Remove')) + '">✕</button></div>' + slotBoxes(['morning']);
+      d.querySelector('[data-f=name]').value = h || '';
+      return d;
+    }
+    function dateRow(x) {
+      x = x || {};
+      const d = document.createElement('div'); d.className = 'medrow';
+      d.innerHTML = '<div class="hrow"><select data-f="kind">' + kindOpts(x.kind || 'followup') + '</select><button type="button" class="btn ghost small" data-rmrow aria-label="' + esc(T('Remove')) + '">✕</button></div>' +
+        '<div class="two"><input type="date" data-f="date"><input type="time" data-f="time"></div>' +
+        '<input type="text" data-f="note" maxlength="120" placeholder="' + esc(T('Note, e.g. fasting sugar, dose 2 of 5, bring reports')) + '">';
+      d.querySelector('[data-f=date]').value = x.date || ''; d.querySelector('[data-f=time]').value = x.time || '09:00'; d.querySelector('[data-f=note]').value = x.note || '';
+      return d;
+    }
+    const meds = $('#sf-s-meds'), habits = $('#sf-s-habits'), dates = $('#sf-s-dates');
+    function resetForm() {
+      meds.innerHTML = ''; meds.appendChild(medRow()); habits.innerHTML = ''; dates.innerHTML = '';
+      $('#sf-s-doc').value = (CL.membership && CL.membership.name) || ''; $('#sf-s-note').value = ''; $('#sf-s-scanst').textContent = '';
+      $('#sf-s-repbox').hidden = true; $('#sf-s-repwhat').innerHTML = kindOpts('bp'); $('#sf-s-repfrom').value = ymdOf(new Date());
+    }
+    $('#sf-patients').addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-send]'); if (!b) return;
+      sendFor = await CL.patients.get(b.dataset.send); if (!sendFor) return;
+      $('#sf-restore').hidden = true; $('#sf-s-name').textContent = sendFor.name || T('Patient');
+      resetForm(); pstatus('');
+      $('#sf-send').hidden = false; $('#sf-send').scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+    $('#sf-s-addrow').addEventListener('click', () => { if (meds.children.length < 20) { const r = medRow(); meds.appendChild(r); r.querySelector('input').focus(); } });
+    $('#sf-s-addhabit').addEventListener('click', () => { if (habits.children.length < 10) { const r = habitRow(); habits.appendChild(r); r.querySelector('input').focus(); } });
+    $('#sf-s-adddate').addEventListener('click', () => { if (dates.children.length < 30) dates.appendChild(dateRow({date: addDays(ymdOf(new Date()), 14)})); });
+    $('#sf-s-repeat').addEventListener('click', () => { $('#sf-s-repbox').hidden = !$('#sf-s-repbox').hidden; });
+    $('#sf-s-repgo').addEventListener('click', () => {
+      const from = $('#sf-s-repfrom').value, every = Math.max(1, +$('#sf-s-repevery').value || 7), n = Math.min(30, Math.max(1, +$('#sf-s-repcount').value || 1));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) { pstatus(T('Choose the first date.'), true); return; }
+      for (let i = 0; i < n && dates.children.length < 30; i++) dates.appendChild(dateRow({kind: $('#sf-s-repwhat').value, date: addDays(from, i * every), time: $('#sf-s-reptime').value || '09:00'}));
+      $('#sf-s-repbox').hidden = true; pstatus('');
+    });
+    $('#sf-s-rabies').addEventListener('click', () => {
+      // Post-exposure rabies vaccine (intramuscular): days 0, 3, 7, 14 and 28. Staff can change any date.
+      const d0 = prompt(T('Date of the first dose (day 0), as YYYY-MM-DD:'), ymdOf(new Date())); if (!d0 || !/^\d{4}-\d{2}-\d{2}$/.test(d0.trim())) return;
+      [0, 3, 7, 14, 28].forEach((n, i) => dates.appendChild(dateRow({kind: 'vaccine', date: addDays(d0.trim(), n), time: '10:00', note: T('Rabies vaccine dose {n} of 5 (day {day})', {n: i + 1, day: n})})));
+    });
+    $('#sf-send').addEventListener('click', (ev) => { const b = ev.target.closest('[data-rmrow]'); if (b) b.closest('.medrow').remove(); });
+    $('#sf-s-close').addEventListener('click', () => { $('#sf-send').hidden = true; sendFor = null; });
+    $('#sf-s-scan').addEventListener('change', async (ev) => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      const st = $('#sf-s-scanst'); st.classList.remove('bad'); st.textContent = T('Reading the prescription…');
+      try {
+        const r = await App.readRxForCare(f);
+        if (r.meds.length) { meds.innerHTML = ''; r.meds.forEach((m) => meds.appendChild(medRow(m))); }
+        r.habits.forEach((h) => habits.appendChild(habitRow(h)));
+        r.dates.forEach((d) => dates.appendChild(dateRow(Object.assign({time: '09:00'}, d))));
+        if (r.doctor) $('#sf-s-doc').value = r.doctor;
+        if (r.note) $('#sf-s-note').value = r.note;
+        st.textContent = T('Filled in: {m} medicines, {h} advice, {d} dates. Check each one against the prescription, add the expiry dates, then send.', {m: r.meds.length, h: r.habits.length, d: r.dates.length});
+      } catch (e) { st.classList.add('bad'); st.textContent = friendly(e); }
+    });
+    const val = (row, f) => (row.querySelector('[data-f=' + f + ']') || {}).value || '';
+    $('#sf-s-rx').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); if (!sendFor) return;
+      const body = {
+        meds: [...meds.children].map((r) => ({name: val(r, 'name').trim(), purpose: val(r, 'purpose').trim(), slots: [...r.querySelectorAll('.slots input:checked')].map((c) => c.value),
+          food: val(r, 'food'), duration: val(r, 'duration').trim(), expiry: val(r, 'expiry')})).filter((m) => m.name),
+        habits: [...habits.children].map((r) => ({name: val(r, 'name').trim(), slots: [...r.querySelectorAll('.slots input:checked')].map((c) => c.value)})).filter((h) => h.name),
+        dates: [...dates.children].map((r) => ({kind: val(r, 'kind'), date: val(r, 'date'), time: val(r, 'time') || '09:00', note: val(r, 'note').trim()})).filter((d) => d.date),
+        doctor: $('#sf-s-doc').value.trim(), note: $('#sf-s-note').value.trim()
+      };
+      if (!body.meds.length && !body.habits.length && !body.dates.length) { pstatus(T('Add at least one medicine, advice or date.'), true); return; }
+      const past = body.dates.filter((d) => d.date < ymdOf(new Date()));
+      if (past.length && !confirm(T('{n} dates are already in the past. Send anyway?', {n: past.length}))) return;
+      const btn = ev.target.querySelector('button[type=submit]'); btn.disabled = true;
+      try {
+        const fresh = await CL.patients.get(sendFor.key);
+        await CL.sendToPatient(fresh || sendFor, 'prescription', body);
+        pstatus(T('Sent to {name}: {m} medicines, {h} advice, {d} dates. They check it on their phone and add it.', {name: sendFor.name, m: body.meds.length, h: body.habits.length, d: body.dates.length}));
+        $('#sf-send').hidden = true; sendFor = null;
+      } catch (e) { pstatus(friendly(e), true); }
+      btn.disabled = false;
+    });
     // Windows app: also keep backup files in a folder the facility chooses (backup disk, network drive, cloud folder).
     const Desk = window.DDDesktop;
     async function showFolder() {

@@ -199,10 +199,31 @@ function renderHistory() {
   }
   $('#days').innerHTML = html;
 }
+/** "Expires Mar 2027" / "Course ends 12 Jan" pills; red when the strip has expired or the course is over. */
+function medDates(m) {
+  let h = '';
+  if (/^\d{4}-\d{2}$/.test(m.expiry || '')) {
+    const [y, mo] = m.expiry.split('-').map(Number), end = new Date(y, mo, 0, 23, 59), left = (end - Date.now()) / 864e5;
+    const txt = dateText(new Date(y, mo - 1, 1), {month: 'short', year: 'numeric'});
+    h += ' · <span class="pill' + (left < 0 ? ' bad' : left < 31 ? ' warn' : '') + '">' + esc(left < 0 ? T('Expired {date}', {date: txt}) : T('Expires {date}', {date: txt})) + '</span>';
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(m.until || '')) {
+    const [y, mo, d] = m.until.split('-').map(Number), end = new Date(y, mo - 1, d, 23, 59);
+    h += ' · <span class="pill' + (end < Date.now() ? ' bad' : '') + '">' + esc((end < Date.now() ? T('Course ended {date}') : T('Course ends {date}')).replace('{date}', dateText(end, {day: 'numeric', month: 'short'}))) + '</span>';
+  }
+  return h;
+}
+/** "30 days", "2 weeks", "3 months" -> the last day, from today. */
+function untilFrom(duration) {
+  const m = String(duration || '').match(/(\d+)\s*(d|day|days|w|wk|week|weeks|m|mo|month|months)\b/i); if (!m) return '';
+  const n = +m[1], u = m[2][0].toLowerCase(), d = new Date();
+  if (u === 'd') d.setDate(d.getDate() + n - 1); else if (u === 'w') d.setDate(d.getDate() + n * 7 - 1); else d.setMonth(d.getMonth() + n);
+  return dstr(d);
+}
 function renderMeds() {
   const p = P();
   $('#medlist').innerHTML = p.meds.map((m) =>
-    '<div class="med"><div class="t"><b>' + (isHabit(m) ? '🌱 ' : '') + esc(m.name) + '</b><span>' + (isHabit(m) ? '<span class="pill">' + esc(T('Healthy habit')) + '</span>' : '') + (m.freq ? '<span class="pill">' + esc(m.freq) + '</span>' : '') + esc(m.purpose || '') + ' · ' + esc(m.slots.length ? m.slots.map(slotLabel).join(', ') : T('only when needed')) + (m.food ? ' · ' + esc(foodText(m)) : '') + '</span></div>' +
+    '<div class="med"><div class="t"><b>' + (isHabit(m) ? '🌱 ' : '') + esc(m.name) + '</b><span>' + (isHabit(m) ? '<span class="pill">' + esc(T('Healthy habit')) + '</span>' : '') + (m.freq ? '<span class="pill">' + esc(m.freq) + '</span>' : '') + esc(m.purpose || '') + ' · ' + esc(m.slots.length ? m.slots.map(slotLabel).join(', ') : T('only when needed')) + (m.food ? ' · ' + esc(foodText(m)) : '') + medDates(m) + '</span></div>' +
     '<button type="button" class="del" data-id="' + esc(m.id) + '" aria-label="' + esc(T('Remove {med}', {med: m.name})) + '">' + esc(T('Remove')) + '</button></div>').join('') ||
     '<p class="empty">' + esc(T('No medicines yet.')) + '</p>';
 }
@@ -254,7 +275,7 @@ $('#welcome').addEventListener('click', () => {
 
 /* ---------- choosing and managing people ---------- */
 function choosePerson(pid) {
-  st.active = pid; delPending = false; $('#result').hidden = true; $('#rxresult').hidden = true; $('#answer').hidden = true;
+  st.active = pid; $('#result').hidden = true; $('#rxresult').hidden = true; $('#answer').hidden = true;
   renderAll(); save('people');
   const p = P(), c = counts(p);
   say(T('Now showing {name}.', {name: p.name}) + ' ' + (c.total ? T('{done} of {total} medicines taken today.', c) : T('No medicines added yet.')));
@@ -271,13 +292,30 @@ document.addEventListener('click', (e) => {
   if (chip) { box.querySelector('.ppanel').hidden = true; choosePerson(chip.dataset.pid); return; }
   if (e.target.closest('.ppbtn')) { const pn = box.querySelector('.ppanel'); pn.hidden = !pn.hidden; box.querySelector('.ppbtn').setAttribute('aria-expanded', String(!pn.hidden)); }
 });
+/* The app starts with a placeholder "Person 1". It is only a placeholder while it is still empty:
+   default name, no medicines, nothing ticked, no reminders, no hospital link. */
+const linkedPids = () => new Set(((window.CareLink && window.CareLink.links) || []).map((l) => l.personId));
+function isPlaceholder(x) {
+  return !!x && (x.name === T('Person {n}', {n: 1}) || x.name === 'Person 1') && !x.meds.length && !(x.appts || []).length && !(x.control || []).length &&
+    !Object.values(st.days).some((d) => d[x.id] && Object.keys(d[x.id].taken || {}).length) && !linkedPids().has(x.id);
+}
+/** Once real people exist, an empty placeholder "Person 1" is taken off the list. */
+function tidyPeople() {
+  if (st.people.length < 2) return false;
+  const keep = st.people.filter((x) => !isPlaceholder(x));
+  if (!keep.length || keep.length === st.people.length) return false;
+  st.people = keep;
+  if (!st.people.some((x) => x.id === st.active)) st.active = st.people[0].id;
+  renderAll(); save('people');
+  return true;
+}
 $('#addperson').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('#newname').value.trim(); if (!name) return;
+  if (st.people.some((x) => x.name.toLowerCase() === name.toLowerCase()) && !confirm(T('{name} is already on the list. Add another person with the same name?', {name}))) return;
   const p = {id: newId('p'), name, relation: $('#newrel').value, meds: [], times: {...DEF_TIMES}};
-  // The app starts with a blank "Person 1". If that is still untouched, the first real person takes its place.
-  const blank = (x) => x && (x.name === T('Person {n}', {n: 1}) || x.name === 'Person 1') && !x.meds.length && !x.relation && !Object.values(st.days).some((d) => d[x.id] && Object.keys(d[x.id].taken || {}).length);
-  if (st.people.length === 1 && blank(st.people[0])) st.people = [];
+  // The first real person takes the place of the empty placeholder.
+  if (st.people.length === 1 && isPlaceholder(st.people[0])) st.people = [];
   st.people.push(p); st.active = p.id; $('#newname').value = ''; $('#newrel').value = ''; $('#addperson').hidden = true;
   renderAll(); save('people');
   say(T('{name} has been added. Now add {name}\'s prescription or medicines.', {name}));
@@ -290,12 +328,17 @@ $('#prel').addEventListener('change', () => {
   const p = P(); p.relation = $('#prel').value; renderAll(); save('people');
   say(p.relation ? T('{name} is now shown as {relation} in the family tree.', {name: p.name, relation: relLabel(p)}) : T('Relation cleared.'));
 });
-let delPending = false;
-$('#delperson').addEventListener('click', () => {
+$('#delperson').addEventListener('click', async () => {
   if (st.people.length < 2) return;
   const p = P();
-  if (!delPending) { delPending = true; $('#delperson').textContent = T('Tap again to remove {name} and their log', {name: p.name}); say(T('Tap again to remove {name}.', {name: p.name})); return; }
-  delPending = false; $('#delperson').textContent = T('Remove this person');
+  const links = ((window.CareLink && window.CareLink.links) || []).filter((l) => l.personId === p.id);
+  say(T('Do you want to remove {name}?', {name: p.name}));
+  const msg = T('Remove {name} from this phone?', {name: p.name}) + '\n\n' +
+    T('Their medicines ({n}), reminders and medicine log will be deleted. This cannot be undone.', {n: p.meds.length}) +
+    (links.length ? '\n' + T('Their link with {org} will also be removed.', {org: links.map((l) => l.orgName).join(', ')}) : '') +
+    '\n\n' + T('Tip: save a backup first (⚙ Settings → Backup).');
+  if (!confirm(msg)) return;
+  for (const l of links) { try { await window.CareLink.unlink(l.orgId, l.personId); } catch (e) { /* the link goes when the person goes */ } }
   st.people = st.people.filter((x) => x.id !== p.id);
   for (const k of Object.keys(st.days)) delete st.days[k][p.id];
   st.active = st.people[0].id;
@@ -572,6 +615,19 @@ function showReminder(p, slot, test) {
   const line = T('{name}, it is time for your {slot} medicine: {list}.', {name: p.name, slot: slotLabel(slot).toLowerCase(), list: due.map((m) => (m.purpose || m.name) + (m.food ? ', ' + foodText(m) : '')).join('; ')});
   speak(line); Platform.notify(title, line);
 }
+function checkAppts() {
+  const d = new Date(), tday = dstr(d), now = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  for (const p of st.people) for (const a of p.appts || []) {
+    if (a.alerted || a.date !== tday || a.time > now) continue;
+    a.alerted = true; save('people');
+    const what = apptLabel(a.kind);
+    const msg = T('{what} for {name} today at {time}.', {what, name: p.name, time: a.time}) + (a.note ? ' ' + a.note : '');
+    Platform.notify(what + (a.org ? ' · ' + a.org : ''), msg);
+    say(msg);
+    return;
+  }
+}
+setInterval(checkAppts, 30000); setTimeout(checkAppts, 5000);
 function checkReminders() {
   if (Date.now() < snoozeUntil || !$('#remind').hidden) return;
   const d = new Date(), mins = d.getHours() * 60 + d.getMinutes();
@@ -758,14 +814,14 @@ function exportPerson(pid) {
   const p = personById(pid); if (!p) return null;
   const days = {};
   for (const [d, v] of Object.entries(st.days)) if (v[pid]) days[d] = v[pid];
-  return {app: 'dawai-dost', v: 2, kind: 'person', person: {name: p.name, relation: p.relation || '', meds: p.meds, times: p.times, stats: p.stats, control: p.control || []}, days};
+  return {app: 'dawai-dost', v: 2, kind: 'person', person: {name: p.name, relation: p.relation || '', meds: p.meds, times: p.times, stats: p.stats, control: p.control || [], appts: p.appts || []}, days};
 }
 /** Put a backed-up person into the person "targetPid" on this phone (their hospital link stays). */
 function restorePerson(targetPid, d) {
   const p = personById(targetPid);
   if (!p || !d || d.app !== 'dawai-dost' || !d.person) throw Object.assign(new Error(T('This is not a Dawai Dost backup.')), {code: 'bad_backup'});
   Object.assign(p, {name: String(d.person.name || p.name), relation: REL.some((r) => r[0] === d.person.relation) ? d.person.relation : (p.relation || ''),
-    meds: cleanMeds(d.person.meds), times: cleanTimes(d.person.times), stats: cleanStats(d.person.stats) || p.stats, control: cleanControl(d.person.control)});
+    meds: cleanMeds(d.person.meds), times: cleanTimes(d.person.times), stats: cleanStats(d.person.stats) || p.stats, control: cleanControl(d.person.control), appts: cleanAppts(d.person.appts)});
   for (const [date, lg] of Object.entries(d.days || {})) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !lg || typeof lg !== 'object') continue;
     st.days[date] = st.days[date] || {};
@@ -1303,11 +1359,16 @@ showPage(location.hash.slice(1), true);
 /* ---------- start ---------- */
 const cleanMeds = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.id && x.name && Array.isArray(x.slots)).map((x) => ({...x, slots: [...x.slots]}));
 const cleanStats = (x) => (x && typeof x === 'object' ? {cur: +x.cur || 0, best: +x.best || 0, hcur: +x.hcur || 0, hbest: +x.hbest || 0, last: /^\d{4}-\d{2}-\d{2}$/.test(x.last || '') ? x.last : '', old: +x.old || 0, seen: Array.isArray(x.seen) ? x.seen.map(String).slice(0, 500) : []} : undefined);
+const APPT_KINDS = ['followup', 'bp', 'sugar', 'injection', 'vaccine', 'test', 'refill', 'other'];
+const apptLabel = (k) => ({followup: '🩺 ' + T('Follow-up visit'), bp: '❤️ ' + T('Check blood pressure (BP)'), sugar: '🩸 ' + T('Check blood sugar (RBS)'), injection: '💉 ' + T('Injection'),
+  vaccine: '💉 ' + T('Vaccine dose'), test: '🧪 ' + T('Test'), refill: '💊 ' + T('Refill medicines'), other: '📌 ' + T('Reminder')})[k] || '📌 ' + T('Reminder');
+const cleanAppts = (a) => (Array.isArray(a) ? a.filter((x) => x && x.id && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && /^\d{2}:\d{2}$/.test(x.time || ''))
+  .map((x) => ({id: String(x.id), kind: APPT_KINDS.includes(x.kind) ? x.kind : 'other', date: x.date, time: x.time, note: String(x.note || '').slice(0, 300), org: String(x.org || '').slice(0, 120), alerted: !!x.alerted})).slice(-50) : []);
 const cleanControl = (a) => (Array.isArray(a) ? a.filter((c) => c && c.id && /^\d{4}-\d{2}-\d{2}$/.test(c.since || '')).map((c) => ({id: String(c.id), what: String(c.what || 'other'), label: String(c.label || '').slice(0, 40), since: c.since})).slice(0, 20) : []);
 const cleanTimes = (t) => { const o = {...DEF_TIMES}; if (t && typeof t === 'object') for (const k of Object.keys(DEF_TIMES)) if (/^\d{2}:\d{2}$/.test(t[k] || '')) o[k] = t[k]; return o; };
 function applyLoaded(pp, dl) {
   if (pp) {
-    const ppl = (Array.isArray(pp.people) ? pp.people : []).filter((x) => x && x.id && x.name).map((x) => ({id: String(x.id), name: String(x.name), relation: REL.some((r) => r[0] === x.relation) ? x.relation : '', meds: cleanMeds(x.meds), times: cleanTimes(x.times), stats: cleanStats(x.stats), control: cleanControl(x.control)}));
+    const ppl = (Array.isArray(pp.people) ? pp.people : []).filter((x) => x && x.id && x.name).map((x) => ({id: String(x.id), name: String(x.name), relation: REL.some((r) => r[0] === x.relation) ? x.relation : '', meds: cleanMeds(x.meds), times: cleanTimes(x.times), stats: cleanStats(x.stats), control: cleanControl(x.control), appts: cleanAppts(x.appts)}));
     if (ppl.length) { st.people = ppl; st.active = ppl.some((x) => x.id === pp.active) ? pp.active : ppl[0].id; }
     st.voice = pp.voice !== false;
   }
@@ -1324,6 +1385,7 @@ renderAll();
     $('#savenote').textContent = T('Saved on this device.');
     renderAll();
     if (pp) Platform.scheduleReminders(st.people, DEF_TIMES);
+    if (!window.CareLink) tidyPeople(); // with Care Link, this waits until the hospital links are known
   } catch (e) { $('#savenote').textContent = T('Could not load your saved lists. Changes will stay on this screen only.'); }
   await Platform.loadAISettings();
   markAI(Platform.aiMode === 'none');
@@ -1348,7 +1410,56 @@ renderAll();
 window.DDApp = {
   get people() { return st.people; }, current: P, personById, renderAll, say, esc,
   recoveryCode, exportPerson, restorePerson, askCodeAndUnlock, dateText,
-  savePeople: () => save('people'), onRender: (fn) => renderHooks.push(fn)
+  savePeople: () => save('people'), onRender: (fn) => renderHooks.push(fn), tidyPeople,
+  slotLabel,
+  /** Medicines a linked hospital sent, after the person checked them. Same name = update its timing. */
+  addMeds(pid, list, src) {
+    const p = personById(pid) || P();
+    for (const x of list) {
+      const extra = {};
+      if (x.habit) extra.kind = 'habit';
+      if (/^\d{4}-\d{2}$/.test(x.expiry || '')) extra.expiry = x.expiry;
+      const until = untilFrom(x.duration); if (until) extra.until = until;
+      const same = p.meds.find((m) => m.name.toLowerCase() === x.name.toLowerCase());
+      if (same) { Object.assign(same, {slots: x.slots, food: x.food || '', purpose: x.purpose || same.purpose || ''}, extra); if (!until) delete same.until; }
+      else p.meds.push({id: newId('m'), name: x.name, purpose: x.purpose || '', slots: x.slots, food: x.food || '', src: src || 'care', ...extra});
+    }
+    renderAll(); save('people');
+    return p;
+  },
+  addAppt(pid, a) {
+    const p = personById(pid) || P();
+    p.appts = cleanAppts((p.appts || []).filter((x) => !(x.date === a.date && x.time === a.time && x.kind === a.kind)).concat({...a, id: newId('a')}));
+    renderAll(); save('people');
+    return p;
+  },
+  stopMeds(pid, ids) { const p = personById(pid); if (!p) return; p.meds = p.meds.filter((m) => !ids.includes(m.id)); renderAll(); save('people'); },
+  apptLabel, untilFrom,
+  /** Care app: read a prescription photo or PDF with the AI into {meds, habits, dates, doctor, note}. Staff check it before sending. */
+  async readRxForCare(file) {
+    const imgs = await toImages(file);
+    if (!imgs.length) throw new Error(pdfErr);
+    if (!aiReady()) throw new Error(SETUP_MSG);
+    const today = dstr(new Date());
+    const prompt = 'You read doctors\' prescriptions from India for a hospital that sends them to the patient\'s medicine app. Today is ' + today + '. Read everything, including handwriting. There may be several page images.\n' +
+      'Reply with ONLY a JSON object: {"readable": true/false, "doctor": "name or \'\'", ' +
+      '"meds": [ {"name": "medicine name and strength as written", "purpose": "2-4 simple English words for what it is usually for, or \'\'", "slots": a list using only "morning","afternoon","night" (OD = ["morning"], BD = ["morning","night"], TDS = all three, HS = ["night"], SOS = [], 1-0-1 = morning and night), "food": "before", "after" or "", "duration": "like 30 days, 2 weeks or \'\'", "unsure": true if hard to read} ], ' +
+      '"habits": [ "exercise or diet advice written on it, short, like Walk 30 minutes or Less salt" ], ' +
+      '"dates": [ {"kind": one of "followup","bp","sugar","injection","vaccine","test","refill","other", "date": "YYYY-MM-DD (work out dates like after 2 weeks from today)", "note": "short, like Rabies vaccine dose 2 or Fasting sugar"} ], ' +
+      '"note": "other advice for the patient, short, or \'\'"}.\n' +
+      'Copy what is written; do not invent medicines, dates or advice. If it is not a prescription or cannot be read, set readable false.';
+    const r = await sample.json(prompt, {images: imgs});
+    if (!r || !r.readable) throw new Error(T('The prescription could not be read. Try a brighter, straight photo.'));
+    const SLOT_OK = ['morning', 'afternoon', 'night'];
+    return {
+      doctor: String(r.doctor || ''), note: String(r.note || ''),
+      meds: (Array.isArray(r.meds) ? r.meds : []).filter((x) => x && x.name).map((x) => ({name: String(x.name), purpose: String(x.purpose || ''), slots: (Array.isArray(x.slots) ? x.slots : []).filter((s) => SLOT_OK.includes(s)),
+        food: x.food === 'before' || x.food === 'after' ? x.food : '', duration: String(x.duration || ''), unsure: !!x.unsure})),
+      habits: (Array.isArray(r.habits) ? r.habits : []).map((h) => String(h || '').trim()).filter(Boolean).slice(0, 10),
+      dates: (Array.isArray(r.dates) ? r.dates : []).filter((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date || '')).map((d) => ({kind: APPT_KINDS.includes(d.kind) ? d.kind : 'other', date: d.date, note: String(d.note || '')})).slice(0, 30)
+    };
+  },
+  removeAppt(pid, id) { const p = personById(pid); if (!p) return; p.appts = (p.appts || []).filter((x) => x.id !== id); renderAll(); save('people'); }
 };
 
 /* ---------- settings open as their own screen ----------

@@ -175,6 +175,36 @@
     <ul class="cl-list" id="sf-r-list"></ul>
     <button class="btn ghost small" type="button" id="sf-r-close">Close</button>
   </div>
+  <div id="sf-send" class="sep" hidden>
+    <h3>Prescription for <span id="sf-s-name"></span></h3>
+    <form id="sf-s-rx" class="sendform">
+      <div class="scanbox">
+        <label class="btn ghost" for="sf-s-scan" style="position:relative">📷 Scan the prescription (AI fills the form)<input type="file" id="sf-s-scan" class="hidefile" accept="image/*,application/pdf,.pdf"></label>
+        <p class="aiwarn" role="note"><b>⚠️ AI can make mistakes.</b> Check every medicine, dose, time and date against the prescription before sending.</p>
+        <p class="note" id="sf-s-scanst" role="status"></p>
+      </div>
+      <h4>💊 Medicines</h4>
+      <div id="sf-s-meds"></div>
+      <button class="btn ghost small" type="button" id="sf-s-addrow">+ Add a medicine</button>
+      <h4>🌱 Exercise and diet</h4>
+      <div id="sf-s-habits"></div>
+      <button class="btn ghost small" type="button" id="sf-s-addhabit">+ Add exercise or diet advice</button>
+      <h4>📅 Dates: follow-up, BP and sugar checks, injections, vaccines, tests</h4>
+      <div id="sf-s-dates"></div>
+      <div class="row2"><button class="btn ghost small" type="button" id="sf-s-adddate">+ Add a date</button><button class="btn ghost small" type="button" id="sf-s-repeat">+ Repeat every few days</button><button class="btn ghost small" type="button" id="sf-s-rabies">💉 Rabies vaccine (day 0, 3, 7, 14, 28)</button></div>
+      <div class="medrow" id="sf-s-repbox" hidden>
+        <div class="two"><select id="sf-s-repwhat"></select><input type="time" id="sf-s-reptime" value="09:00"></div>
+        <div class="two"><label class="sub">First date <input type="date" id="sf-s-repfrom"></label><label class="sub">Every (days) <input type="number" id="sf-s-repevery" min="1" max="90" value="7"></label></div>
+        <div class="two"><label class="sub">How many times <input type="number" id="sf-s-repcount" min="1" max="30" value="4"></label><button class="btn small" type="button" id="sf-s-repgo">Add these dates</button></div>
+      </div>
+      <h4>Doctor and note</h4>
+      <input type="text" id="sf-s-doc" maxlength="80" placeholder="Doctor's name" aria-label="Doctor">
+      <textarea id="sf-s-note" rows="2" maxlength="300" placeholder="Note for the patient (optional), e.g. less salt, bring the sugar report" aria-label="Note for the patient"></textarea>
+      <button class="btn" type="submit">Send to the patient's phone</button>
+    </form>
+    <p class="note">The patient checks it on their phone before it is added. You will not see their list.</p>
+    <button class="btn ghost small" type="button" id="sf-s-close">Close</button>
+  </div>
   <p class="note" id="sf-pstatus" role="status"></p>
 </section>
 <section class="card staff-only" id="sf-backup-card" hidden>
@@ -270,6 +300,14 @@
 <div class="page" id="person" data-step="1">
 <h1 class="ptitle">Step 1: Who is this for?</h1>
 <button type="button" class="welcome" id="welcome"><span class="big"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span><b>Tap here to hear</b><span>The app will explain everything out loud</span></span></button>
+<section class="card" id="cl-inbox" hidden>
+  <h2>📬 From your hospital or pharmacy</h2>
+  <div id="cl-inbox-list" class="inbox"></div>
+  <div id="cl-appts-box" hidden>
+    <h3>📅 Coming up for <span class="pname">this person</span></h3>
+    <ul class="cl-list" id="cl-appts"></ul>
+  </div>
+</section>
 <section class="card people" id="people">
   <div class="hrow"><h2>Who is this for?</h2><button type="button" class="hear" data-hear="people" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
   <p class="sub">Your family tree. Tap a person to choose them.</p>
