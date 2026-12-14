@@ -62,7 +62,7 @@ For every later release, follow **D. Releasing an update**.
   - **Care app:** v1.1.0 is its first release, so sign it from the start. Once the four `ANDROID_KEYSTORE…` secrets are set, the same tag builds signed `DawaiDost.apk` and `DawaiDostCare.apk` automatically.
   - Keep the keystore file and its passwords safe. Losing them means no update can ever install over the old app again.
 
-## Google Drive backup setup (patient app, about 15 minutes)
+## Google Drive backup setup ✅ done (patient app)
 
 Patients can sign in with Google and back up to their **own** Google Drive, daily, weekly or monthly. Until the steps below are done, the Google Drive option stays hidden.
 

@@ -4,5 +4,5 @@
    A client ID is public by design (every website that uses Google sign-in shows it); it is not a secret.
    Until it is filled in, the Google Drive option stays hidden and everything else works as before. */
 window.DD_GOOGLE = {
-  webClientId: ''
+  webClientId: '718811582559-nj54m4qftug0av4ij11uk4ukkjg1he7q.apps.googleusercontent.com'
 };
