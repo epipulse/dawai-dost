@@ -62,6 +62,39 @@ For every later release, follow **D. Releasing an update**.
   - **Care app:** v1.1.0 is its first release, so sign it from the start. Once the four `ANDROID_KEYSTORE…` secrets are set, the same tag builds signed `DawaiDost.apk` and `DawaiDostCare.apk` automatically.
   - Keep the keystore file and its passwords safe. Losing them means no update can ever install over the old app again.
 
+## Google Drive backup setup (patient app, about 15 minutes)
+
+Patients can sign in with Google and back up to their **own** Google Drive, daily, weekly or monthly. Until the steps below are done, the Google Drive option stays hidden.
+
+Everything is in Google Cloud for the Firebase project: https://console.cloud.google.com/ → choose **dawai-dost-3db0b**.
+
+1. **Turn on the Drive API.**
+   - Go to **APIs & Services → Library**, search **Google Drive API**, then tap **Enable**.
+2. **Fill in the consent screen.** This is the screen people see when they sign in.
+   - Go to **Google Auth Platform** (or **APIs & Services → OAuth consent screen**).
+   - **Branding:**
+     - App name: `Dawai Dost`
+     - Support email: your email
+     - Home page: `https://epipulse.github.io/dawai-dost/`
+     - Privacy policy: `https://epipulse.github.io/dawai-dost/privacy/`
+     - Authorized domain: `epipulse.github.io`
+     - Skip the logo: a logo makes Google review the app first.
+   - **Audience:** choose **External**, then **Publish app** (In production). In "Testing" mode only listed test users can sign in, and sign-ins expire after 7 days.
+   - **Data access → Add or remove scopes:** tick `.../auth/drive.file` and `.../auth/userinfo.email`. Both are "non-sensitive", so no security review is needed.
+3. **Create the website client.**
+   - Go to **Clients → Create client → Web application**, and name it `Dawai Dost web`.
+   - **Authorized JavaScript origins:** `https://epipulse.github.io`
+   - Copy the **Client ID**, which ends in `.apps.googleusercontent.com`. It is public, not a secret.
+4. **Create the Android client.**
+   - Go to **Clients → Create client → Android**.
+   - Package name: `com.dawaidost.app`
+   - SHA-1: `67:B7:04:C8:3C:72:03:20:39:73:6A:32:DC:D0:94:EC:D1:14:25:39`. This is the release signing key's fingerprint, which is public.
+5. **Put the Client ID into the app.**
+   - Paste the **Web** Client ID from step 3 into `www/js/google-config.js` as `webClientId`. Do not use the Android one.
+   - Commit, then release a new tag.
+
+To check it works: on the website or the new APK, open **⚙ Settings → Backup → Sign in with Google**, then **Back up now**. A file called **Dawai Dost backup.json** appears in your Google Drive.
+
 ## Care Link setup (hospital / pharmacy ↔ patient)
 
 Until this is done, the apps work exactly as before and the hospital link card says "not switched on yet".

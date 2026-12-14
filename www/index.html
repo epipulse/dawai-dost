@@ -15,6 +15,7 @@
 <body>
 <header class="top">
   <div class="brand"><b>Dawai Dost</b><span id="hello">Your medicine helper</span></div>
+  <button type="button" id="streakchip" class="streakchip" hidden aria-label="Medicine streak"><span aria-hidden="true">🔥</span><b id="streakn">0</b></button>
   <div class="setwrap">
     <button type="button" id="setbtn" class="hbtn" aria-haspopup="true" aria-expanded="false" aria-controls="setmenu"><span aria-hidden="true">⚙</span> Settings</button>
     <div class="setmenu" id="setmenu" role="menu" hidden>
@@ -24,7 +25,7 @@
         <div class="seg"><button type="button" data-theme="auto">Auto</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div>
       </div>
       <button type="button" role="menuitem" id="langbtn" class="mi" aria-label="Language"><span>🌐 Language</span><b id="langname" class="notranslate">English</b></button>
-      <button type="button" role="menuitem" id="voicebtn" class="mi"><span>🔊 Voice for reading aloud</span><small id="voicehint"></small></button>
+      <button type="button" role="menuitem" id="voicebtn" class="mi"><span>🔊 Voice settings</span><small id="voicehint"></small></button>
       <button type="button" role="menuitem" id="aibtn" class="mi"><span>AI settings</span><small id="aihint"></small></button>
       <button type="button" role="menuitem" id="bkbtn" class="mi"><span>Backup</span><small id="bkhint"></small></button>
       <button type="button" role="menuitem" id="helpme" class="mi">How to use</button>
@@ -41,7 +42,18 @@
   <button class="btn ghost" type="button" id="langclose" hidden>Close</button>
 </section>
 <section class="card update" id="voicecard" hidden>
-  <h2>🔊 <span>Voice for reading aloud</span></h2>
+  <h2>🔊 <span>Voice settings</span></h2>
+  <div class="vset">
+    <label for="vc-lang">Language of the voice</label>
+    <select id="vc-lang"></select>
+    <span class="vlabel" id="vc-glabel">Voice type</span>
+    <div class="seg" id="vc-gender" role="group" aria-labelledby="vc-glabel"><button type="button" data-g="">Any</button><button type="button" data-g="female">Female</button><button type="button" data-g="male">Male</button></div>
+    <label for="vc-voice">Voice</label>
+    <select id="vc-voice"></select>
+    <span class="vlabel" id="vc-rlabel">Speed</span>
+    <div class="seg" id="vc-rate" role="group" aria-labelledby="vc-rlabel"><button type="button" data-r="0.7">Slow</button><button type="button" data-r="0.9">Normal</button><button type="button" data-r="1.1">Fast</button></div>
+  </div>
+  <p class="note" id="vc-gnote" hidden>This device does not say which voices are male or female, so the voice is made higher or lower instead. Try each voice in the list to find the one you like.</p>
   <p class="sub" id="vc-text"></p>
   <ol class="vsteps" id="vc-steps" hidden></ol>
   <div class="row2">
@@ -61,6 +73,23 @@
 <section class="card" id="backupcard" hidden>
   <div class="hrow"><h2>Backup</h2><button class="btn ghost small" type="button" id="bkclose">Close</button></div>
   <p class="sub">Keep a copy of everything (people, medicines, reminder times and the log), so nothing is lost if the phone is lost, reset or changed.</p>
+  <div class="sep" id="gd-box" hidden>
+    <h3>Google Drive (automatic)</h3>
+    <p class="sub" id="gd-off-text">Back up by itself to your own Google Drive (daily, weekly or monthly), like WhatsApp. On a new phone, sign in with the same Google account to get everything back. Dawai Dost has no server: the backup goes only to your Drive, and the app can see only its own backup file.</p>
+    <p class="sub" id="gd-on-text" hidden></p>
+    <div class="mi themes" id="gd-freq" hidden><span id="gd-flabel">How often</span><div class="seg" role="group" aria-labelledby="gd-flabel"><button type="button" data-every="1">Daily</button><button type="button" data-every="7">Weekly</button><button type="button" data-every="30">Monthly</button></div></div>
+    <div class="row2">
+      <button class="btn" type="button" id="gd-signin">Sign in with Google</button>
+      <button class="btn" type="button" id="gd-now" hidden>Back up now</button>
+      <button class="btn ghost" type="button" id="gd-restore" hidden>Restore from Google Drive</button>
+    </div>
+    <div class="row2">
+      <button class="btn ghost small" type="button" id="gd-stop" hidden>Stop and sign out</button>
+      <button class="btn ghost small" type="button" id="gd-delete" hidden>Delete the backup from Google Drive</button>
+    </div>
+    <p class="note" id="gd-consent">By signing in, you agree to keep a copy of your people, medicines, times and log in your Google Drive. You can stop and delete it any time. See <a href="https://epipulse.github.io/dawai-dost/privacy/" target="_blank" rel="noopener">Privacy</a>.</p>
+    <p class="note" id="gd-status" role="status"></p>
+  </div>
   <div class="sep rcbox">
     <h3>Your recovery code</h3>
     <p class="sub">Backups are locked with this code. Write it down and keep it safe, for example with your medical papers. You need it to open a backup on a new phone. Without it, nobody can open your backups, not even us.</p>
@@ -318,6 +347,7 @@
     <fieldset><legend>When</legend>
       <div class="slots"><label><input type="checkbox" value="morning" checked>Morning</label><label><input type="checkbox" value="afternoon">Afternoon</label><label><input type="checkbox" value="night">Night</label></div>
     </fieldset>
+    <label class="habit"><input type="checkbox" id="mhabit"> <span>🌱 Healthy habit, not a medicine (walk, diet, yoga, no smoking)</span></label>
     <button class="btn" type="submit">Add</button>
   </form>
   <fieldset class="sep"><legend>Reminder times for <span class="pname">this person</span></legend>
@@ -362,6 +392,39 @@
   <div class="hrow"><h2>Medicine log: <span class="pname">this person</span></h2><button type="button" class="hear" data-hear="history" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
   <p class="sub">The last 7 days. Times show when each dose was ticked.</p>
   <div id="days"></div>
+</section>
+<section class="card" id="badges">
+  <div class="hrow"><h2>🏅 <span>Badges: <span class="pname">this person</span></span></h2></div>
+  <p class="sub" id="bd-streak"></p>
+  <button class="btn streakbtn" type="button" id="bd-streakshare">🔥 Share today's streak</button>
+  <div class="badgegrid" id="bd-grid"></div>
+  <details class="sep" id="bd-ctl">
+    <summary>Add a condition that is under control</summary>
+    <p class="sub">For example, the doctor says the blood pressure has been under control since a date. You get a badge for every half year and year.</p>
+    <div class="row2">
+      <select id="bd-what" style="flex:1 1 180px">
+        <option value="bp">Blood pressure</option><option value="sugar">Blood sugar (diabetes)</option><option value="thyroid">Thyroid</option>
+        <option value="chol">Cholesterol</option><option value="asthma">Asthma</option><option value="weight">Weight</option><option value="other">Other</option>
+      </select>
+      <input type="text" id="bd-other" placeholder="Name of the condition" maxlength="40" hidden style="flex:1 1 180px">
+      <label class="sub" for="bd-since" style="flex:1 1 100%">Under control since</label>
+      <input type="date" id="bd-since" style="flex:1 1 180px">
+      <button class="btn ghost small" type="button" id="bd-add">Add</button>
+    </div>
+    <ul class="ctl-list" id="bd-ctl-list"></ul>
+  </details>
+</section>
+<section class="card" id="bd-share" hidden>
+  <div class="hrow"><h2 id="bd-share-title">Share this badge</h2><button class="btn ghost small" type="button" id="bd-close">Close</button></div>
+  <canvas id="bd-canvas" width="1080" height="1080" class="bdcanvas" aria-label="Badge picture"></canvas>
+  <div class="row2">
+    <label class="btn ghost small" for="bd-photo" style="position:relative">📷 Add your photo<input type="file" id="bd-photo" class="hidefile" accept="image/*" capture="user"></label>
+    <label class="btn ghost small" for="bd-photo2" style="position:relative">🖼️ Choose a photo<input type="file" id="bd-photo2" class="hidefile" accept="image/*"></label>
+    <button class="btn ghost small" type="button" id="bd-nophoto" hidden>Remove photo</button>
+  </div>
+  <label class="habit"><input type="checkbox" id="bd-showname"> <span>Show the name on the picture</span></label>
+  <div class="row2"><button class="btn" type="button" id="bd-go">Share</button></div>
+  <p class="note">The picture is made on this phone. Nothing is sent anywhere until you choose where to share it.</p>
 </section>
 <section class="card" id="ask">
   <div class="hrow"><h2>Ask about <span class="pname">this person</span>'s medicines</h2><button type="button" class="hear" data-hear="ask" aria-label="Read this part aloud"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Hear</span></button></div>
@@ -422,6 +485,8 @@
 <script src="js/platform.js"></script>
 <script src="js/version.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/google-config.js"></script>
+<script src="js/gdrive.js"></script>
 <script src="js/app.js"></script>
 <script src="js/carelink.js"></script>
 <script src="js/carelink-ui.js"></script>

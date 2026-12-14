@@ -206,3 +206,19 @@ button.mi:hover,button.mi:focus-visible{background:var(--tealbg)}
 details.sep summary{cursor:pointer;font-weight:600;color:var(--teal)}
 .cl-list li{flex-wrap:wrap}
 .vsteps{margin:.4em 0 .8em;padding-inline-start:1.4em;line-height:1.5}.vsteps li{margin:.3em 0}
+.vset{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;margin:.6em 0 .8em}.vset select{min-height:44px;font:inherit;font-size:16px;padding:0 8px;border:2px solid var(--line);border-radius:12px;background:var(--card,transparent);color:inherit;width:100%}.vset label,.vset .vlabel{font-weight:600}.vset .seg{justify-self:start}.vset .seg button{flex:1}@media (max-width:420px){.vset{grid-template-columns:1fr}}
+/* badges, streak, share picture */
+.streakchip{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px;border-radius:999px;border:2px solid #F7B267;background:#FFF4E5;color:#9A3412;font:inherit;font-size:18px;font-weight:800;cursor:pointer;margin-inline-start:auto;margin-inline-end:8px}
+[data-theme=dark] .streakchip{background:#3A2412;color:#FFD8A8;border-color:#C2410C}
+.badgegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:.6em 0}
+.badge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 8px;border:2px solid var(--line);border-radius:16px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.badge i{font-style:normal;font-size:46px;line-height:1.1}.badge b{font-size:16px}.badge small{font-size:13px;opacity:.8}
+.badge .shr{font-size:13px;font-weight:700;color:var(--teal)}.badge .left{font-size:13px;font-weight:700}
+.badge.locked{opacity:.5;filter:grayscale(1);cursor:default}
+.badge.new{border-color:#E9B949;box-shadow:0 0 0 4px rgba(233,185,73,.35);animation:bdpop .6s ease-out 2}
+@keyframes bdpop{50%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.badge.new{animation:none}}
+.bdcanvas{width:100%;max-width:420px;height:auto;display:block;margin:.6em auto;border-radius:16px}
+.habit{display:flex;align-items:flex-start;gap:10px;margin:.5em 0;font-size:16px}.habit input{width:24px;height:24px;flex:none;margin-top:2px}
+.ctl-list{list-style:none;padding:0;margin:.6em 0 0;display:flex;flex-direction:column;gap:6px}.ctl-list li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.streakbtn{width:100%;margin:.4em 0 .2em;background:linear-gradient(90deg,#FF8A3D,#FF5E7E);border-color:transparent;color:#fff}

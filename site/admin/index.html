@@ -32,6 +32,15 @@
 
   <section class="card" id="panel" hidden>
     <div class="hrow"><span class="sub" id="who"></span><button class="btn ghost small" type="button" id="out">Sign out</button></div>
+    <h2>Download links</h2>
+    <p class="sub">These links never change. They always give the newest version, so you never need to send new links after an update. Installed apps show <b>Update available</b> by themselves.</p>
+    <ul class="note" style="list-style:none;padding:0;display:flex;flex-direction:column;gap:8px">
+      <li><b>Care app, Android:</b> <a href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare.apk">DawaiDostCare.apk</a> <button class="btn ghost small" type="button" data-copy="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare.apk">Copy link</button></li>
+      <li><b>Care app, Windows:</b> <a href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare-Setup.exe">DawaiDostCare-Setup.exe</a> <button class="btn ghost small" type="button" data-copy="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare-Setup.exe">Copy link</button></li>
+      <li><b>Patient app, Android:</b> <a href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDost.apk">DawaiDost.apk</a> <button class="btn ghost small" type="button" data-copy="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDost.apk">Copy link</button></li>
+      <li><b>Patient app, website:</b> <a href="https://epipulse.github.io/dawai-dost/app/">epipulse.github.io/dawai-dost/app/</a> <button class="btn ghost small" type="button" data-copy="https://epipulse.github.io/dawai-dost/app/">Copy link</button></li>
+    </ul>
+    <p class="note" id="relver"></p>
     <h2>Add an organisation</h2>
     <form class="grid two" id="orgform">
       <div class="full"><label class="sub" for="oname">Name</label><input type="text" id="oname" required maxlength="120" placeholder="City Hospital"></div>
@@ -59,6 +68,16 @@
   'use strict';
   var Cloud = window.DDCloud;
   var REL = 'https://github.com/epipulse/dawai-dost/releases/latest/download/';
+  // Download links box: copy buttons, and which version the links give right now.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-copy]'); if (!b) return;
+    var done = function () { var t = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = t; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done, function () { prompt('Copy this link:', b.dataset.copy); });
+    else prompt('Copy this link:', b.dataset.copy);
+  });
+  fetch('https://api.github.com/repos/epipulse/dawai-dost/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (j && j.tag_name) document.getElementById('relver').textContent = 'The links now give version ' + j.tag_name + ' (released ' + new Date(j.published_at).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'}) + ').';
+  }).catch(function () {});
   var SITE = 'https://epipulse.github.io/dawai-dost/';
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };

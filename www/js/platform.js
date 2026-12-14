@@ -35,51 +35,25 @@
     }
   };
 
-  /* ---------- language for voice (js/i18n.js) ---------- */
+  /* ---------- language and voice for reading aloud ---------- */
   const T = window.T || ((s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (v[k] !== undefined ? v[k] : m)) : s));
   const LANG = (window.DDI18N && window.DDI18N.lang) || {code: 'en', voice: 'en-IN'};
-  // Voices to try, best first: the language itself, a close fallback (e.g. Urdu for Kashmiri), then English.
-  const VOICE_TAGS = [LANG.voice, LANG.alt, 'en-IN'].filter(Boolean);
-  const sameLang = (a, b) => String(a).toLowerCase().replace('_', '-').split('-')[0] === String(b).toLowerCase().split('-')[0];
-  function pickVoice(vs) {
-    for (const tag of VOICE_TAGS) {
-      const exact = vs.find((x) => String(x.lang).toLowerCase().replace('_', '-') === tag.toLowerCase());
-      const any = exact || vs.find((x) => sameLang(x.lang, tag));
-      if (any) return any;
-    }
-    return vs.find((x) => /^en/i.test(x.lang)) || null;
-  }
+  const sameLang = (a, b) => String(a).toLowerCase().replace('_', '-').split('-')[0] === String(b).toLowerCase().replace('_', '-').split('-')[0];
+  // Voice settings (⚙ Settings → Voice): lang = voice language tag ('' = the app's language),
+  // voice = a chosen voice's id for that language, gender = '' | 'female' | 'male', rate = speed.
+  const VKEY = 'dd-voice';
+  let vp = {};
+  try { vp = JSON.parse(localStorage.getItem(VKEY) || '{}') || {}; } catch (e) { vp = {}; }
+  const voicePrefs = () => Object.assign({lang: '', voice: '', gender: '', rate: 0.9}, vp);
+  function setVoicePrefs(p) { vp = Object.assign({}, vp, p); try { localStorage.setItem(VKEY, JSON.stringify(vp)); } catch (e) { /* ignore */ } }
+  const voiceLangTag = () => vp.lang || LANG.voice;
+  // Voices to try, best first: the chosen voice language, the app language, a close fallback (e.g. Urdu for Kashmiri), then English.
+  const voiceTags = () => [...new Set([voiceLangTag(), LANG.voice, vp.lang ? '' : LANG.alt, 'en-IN'].filter(Boolean))];
+  // Devices rarely say whether a voice is male or female; guess from well-known voice names, else unknown.
+  const FEMALE = /\bfemale\b|swara|pallavi|shruti|sapna|sobhana|aarohi|dhwani|tanishaa|\bgul\b|neerja|kalpana|heera|ananya|aditi|raveena|vani|zira|hazel|susan|aria|jenny|sonia|libby|natasha|samantha|\bgoogle (?!.*\bmale\b)/i;
+  const MALE = /\bmale\b|madhur|valluvar|mohan|gagan|midhun|manohar|niranjan|bashkar|salman|hemant|prabhat|ravi\b|\bkumar|david|mark\b|guy\b|ryan|aarav|kunal/i;
+  const genderOf = (name) => (/\bfemale\b/i.test(name) ? 'female' : MALE.test(name) ? 'male' : FEMALE.test(name) ? 'female' : '');
 
-  /* ---------- speech out ---------- */
-  function browserSpeak(text) {
-    return new Promise((done) => {
-      try {
-        const ss = window.speechSynthesis;
-        if (!ss || typeof SpeechSynthesisUtterance === 'undefined') return done(false);
-        ss.cancel();
-        const u = new SpeechSynthesisUtterance(String(text).slice(0, 1900));
-        const v = pickVoice(ss.getVoices() || []);
-        if (v) u.voice = v;
-        u.lang = v ? v.lang : LANG.voice; u.rate = 0.9;
-        u.onend = () => done(true); u.onerror = () => done(false);
-        ss.speak(u);
-      } catch (e) { done(false); }
-    });
-  }
-  try { if (window.speechSynthesis) { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } } catch (e) { /* ignore */ }
-  async function speak(text) {
-    if (!text) return;
-    if (TTS) {
-      for (const lang of VOICE_TAGS) {
-        try { await TTS.speak({text: String(text).slice(0, 3900), lang, rate: 0.9, pitch: 1.0, volume: 1.0}); return; }
-        catch (e) { /* language not installed on this phone: try the next one */ }
-      }
-    }
-    await browserSpeak(text);
-  }
-  /* ---------- is the voice for the chosen language on this device? ---------- */
-  // have: 'own' (the language's own voice), 'alt' (a close language, e.g. Hindi for Sanskrit) or 'english'.
-  // missing: the phone knows the voice but it isn't downloaded yet (Android). canInstall: we can open the download screen.
   function webVoices() {
     return new Promise((done) => {
       const ss = window.speechSynthesis;
@@ -90,28 +64,103 @@
       ss.addEventListener('voiceschanged', () => { clearTimeout(t); done(ss.getVoices() || []); }, {once: true});
     });
   }
+  // Voices on this device for one language: [{id, name, gender, local}]. id = index (Android) or voiceURI (browser).
+  const vcache = {};
+  async function listVoices(tag) {
+    tag = tag || voiceLangTag();
+    if (vcache[tag]) return vcache[tag];
+    let out = [];
+    if (TTS) {
+      try {
+        const all = ((await TTS.getSupportedVoices()) || {}).voices || [];
+        out = all.map((v, i) => ({id: String(i), name: v.voiceURI || v.name, gender: genderOf(v.voiceURI || ''), local: v.localService !== false, lang: v.lang}))
+          .filter((v) => sameLang(v.lang, tag));
+      } catch (e) { out = []; }
+    } else {
+      out = (await webVoices()).filter((v) => sameLang(v.lang, tag))
+        .map((v) => ({id: v.voiceURI || v.name, name: v.name, gender: genderOf(v.name), local: v.localService !== false, lang: v.lang}));
+    }
+    // Exact country first (hi-IN before hi-PK), voices that work offline first.
+    const want = String(tag).toLowerCase();
+    out.sort((a, b) => (String(b.lang).toLowerCase().replace('_', '-') === want) - (String(a.lang).toLowerCase().replace('_', '-') === want) || b.local - a.local);
+    if (out.length) vcache[tag] = out;
+    return out;
+  }
+  try { if (window.speechSynthesis) window.speechSynthesis.addEventListener('voiceschanged', () => { for (const k of Object.keys(vcache)) delete vcache[k]; }); } catch (e) { /* ignore */ }
+  // Which voice to use for a language, and the pitch: the chosen voice, else one of the chosen type,
+  // else the device's default with a higher (female) or lower (male) pitch.
+  async function chooseVoice(tag) {
+    const p = voicePrefs(), list = await listVoices(tag);
+    let v = (p.voice && (p.lang || LANG.voice) === tag && list.find((x) => x.id === p.voice)) || null;
+    if (!v && p.gender) v = list.find((x) => x.gender === p.gender) || null;
+    const picked = !!(v && p.voice && v.id === p.voice);
+    const pitch = !picked && p.gender && (!v || v.gender !== p.gender) ? (p.gender === 'female' ? 1.2 : 0.8) : 1.0;
+    return {v, pitch};
+  }
+
+  /* ---------- speech out ---------- */
+  async function browserSpeak(text) {
+    const ss = window.speechSynthesis;
+    if (!ss || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    const vs = await webVoices();
+    let voice = null, pitch = 1.0, lang = voiceLangTag();
+    for (const tag of voiceTags()) {
+      const c = await chooseVoice(tag);
+      const v = (c.v && vs.find((x) => (x.voiceURI || x.name) === c.v.id)) || vs.find((x) => String(x.lang).toLowerCase().replace('_', '-') === tag.toLowerCase()) || vs.find((x) => sameLang(x.lang, tag));
+      if (v) { voice = v; pitch = c.pitch; lang = v.lang; break; }
+    }
+    return new Promise((done) => {
+      try {
+        ss.cancel();
+        const u = new SpeechSynthesisUtterance(String(text).slice(0, 1900));
+        if (voice) u.voice = voice;
+        u.lang = lang; u.rate = voicePrefs().rate; u.pitch = pitch;
+        u.onend = () => done(true); u.onerror = () => done(false);
+        ss.speak(u);
+      } catch (e) { done(false); }
+    });
+  }
+  async function speak(text) {
+    if (!text) return;
+    if (TTS) {
+      for (const lang of voiceTags()) {
+        try {
+          const c = await chooseVoice(lang);
+          const o = {text: String(text).slice(0, 3900), lang, rate: voicePrefs().rate, pitch: c.pitch, volume: 1.0};
+          if (c.v) o.voice = Number(c.v.id);
+          await TTS.speak(o); return;
+        } catch (e) { /* language not installed on this phone: try the next one */ }
+      }
+    }
+    await browserSpeak(text);
+  }
+
+  /* ---------- is the voice for the chosen language on this device? ---------- */
+  // have: 'own' (the voice language itself), 'alt' (a close language, e.g. Hindi for Sanskrit) or 'english'.
+  // missing: the phone knows the voice but it isn't downloaded yet (Android). canInstall: we can open the download screen.
   async function voiceStatus() {
-    const r = {code: LANG.code, have: 'english', missing: false, canInstall: !!VoiceSetup, google: true,
+    const tag = voiceLangTag(), alt = vp.lang ? '' : LANG.alt;
+    const r = {tag, alt, have: 'english', missing: false, canInstall: !!VoiceSetup, google: true,
       where: native ? 'android' : /Windows/i.test(navigator.userAgent) ? 'windows' : /Android/i.test(navigator.userAgent) ? 'web-android' : 'other',
       edge: /Edg\//.test(navigator.userAgent)};
-    if (LANG.code === 'en') { r.have = 'own'; return r; }
+    if (sameLang(tag, 'en')) { r.have = 'own'; return r; }
     if (TTS) {
       if (VoiceSetup) {
         try {
-          const st = await VoiceSetup.status({lang: LANG.voice});
+          const st = await VoiceSetup.status({lang: tag});
           r.missing = st.state === 'missing_data'; r.google = st.google !== false;
           if (st.state === 'ready') { r.have = 'own'; return r; }
         } catch (e) { /* older app: fall through */ }
       }
-      for (const [tag, have] of [[LANG.voice, 'own'], [LANG.alt, 'alt']]) {
-        if (!tag) continue;
-        try { if ((await TTS.isLanguageSupported({lang: tag})).supported) { r.have = have; return r; } } catch (e) { /* ignore */ }
+      for (const [t, have] of [[tag, 'own'], [alt, 'alt']]) {
+        if (!t) continue;
+        try { if ((await TTS.isLanguageSupported({lang: t})).supported) { r.have = have; return r; } } catch (e) { /* ignore */ }
       }
       return r;
     }
     const vs = await webVoices();
-    if (vs.some((v) => sameLang(v.lang, LANG.voice))) r.have = 'own';
-    else if (LANG.alt && vs.some((v) => sameLang(v.lang, LANG.alt))) r.have = 'alt';
+    if (vs.some((v) => sameLang(v.lang, tag))) r.have = 'own';
+    else if (alt && vs.some((v) => sameLang(v.lang, alt))) r.have = 'alt';
     return r;
   }
   async function installVoice() {
@@ -300,7 +349,7 @@
 
   window.Platform = {
     native, plugin, store, speak, stopSpeaking, getDictation, scheduleReminders, notify,
-    voiceStatus, installVoice, voiceSettings, voiceLang: LANG,
+    voiceStatus, installVoice, voiceSettings, voiceLang: LANG, listVoices, voicePrefs, setVoicePrefs, voiceLangTag,
     sample, loadAISettings, saveAISettings, testAI, detectServer,
     get aiSettings() { return Object.assign({}, aiCfg); },
     get aiMode() { return effectiveMode(); },

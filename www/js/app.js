@@ -72,7 +72,16 @@ function dayLog(pid, date) {
   d.taken = d.taken || {}; d.reminded = d.reminded || {};
   return d;
 }
-function pruneDays() { const keep = new Set([...Array(31)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return dstr(d); })); for (const k of Object.keys(st.days)) if (!keep.has(k)) delete st.days[k]; }
+function pruneDays() {
+  const keep = new Set([...Array(31)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return dstr(d); }));
+  let moved = false;
+  for (const k of Object.keys(st.days)) {
+    if (keep.has(k)) continue;
+    for (const [pid, lg] of Object.entries(st.days[k])) { const p = personById(pid); if (p && lg && lg.taken) { p.stats = Object.assign({}, p.stats); p.stats.old = (p.stats.old || 0) + Object.keys(lg.taken).length; moved = true; } }
+    delete st.days[k];
+  }
+  if (moved) Platform.store.set(K_PEOPLE, {voice: st.voice, active: st.active, people: st.people}).catch(() => {});
+}
 function counts(p, date) {
   const lg = (st.days[date || today()] || {})[p.id] || {taken: {}};
   let total = 0, done = 0;
@@ -193,7 +202,7 @@ function renderHistory() {
 function renderMeds() {
   const p = P();
   $('#medlist').innerHTML = p.meds.map((m) =>
-    '<div class="med"><div class="t"><b>' + esc(m.name) + '</b><span>' + (m.freq ? '<span class="pill">' + esc(m.freq) + '</span>' : '') + esc(m.purpose || '') + ' · ' + esc(m.slots.length ? m.slots.map(slotLabel).join(', ') : T('only when needed')) + (m.food ? ' · ' + esc(foodText(m)) : '') + '</span></div>' +
+    '<div class="med"><div class="t"><b>' + (isHabit(m) ? '🌱 ' : '') + esc(m.name) + '</b><span>' + (isHabit(m) ? '<span class="pill">' + esc(T('Healthy habit')) + '</span>' : '') + (m.freq ? '<span class="pill">' + esc(m.freq) + '</span>' : '') + esc(m.purpose || '') + ' · ' + esc(m.slots.length ? m.slots.map(slotLabel).join(', ') : T('only when needed')) + (m.food ? ' · ' + esc(foodText(m)) : '') + '</span></div>' +
     '<button type="button" class="del" data-id="' + esc(m.id) + '" aria-label="' + esc(T('Remove {med}', {med: m.name})) + '">' + esc(T('Remove')) + '</button></div>').join('') ||
     '<p class="empty">' + esc(T('No medicines yet.')) + '</p>';
 }
@@ -319,7 +328,8 @@ $('#addform').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('#mname').value; if (!name.trim()) return;
   const slots = $$('#addform .slots input:checked').map((i) => i.value);
-  addMed(name, $('#mpurp').value, slots);
+  addMed(name, $('#mpurp').value, slots, $('#mhabit').checked ? {kind: 'habit'} : null);
+  $('#mhabit').checked = false;
   say(T('{med} added for {name}, {when}.', {med: name.trim(), name: P().name, when: andList((slots.length ? slots : ['morning']).map(slotLabel))}));
   $('#mname').value = ''; $('#mpurp').value = '';
 });
@@ -717,14 +727,14 @@ function exportPerson(pid) {
   const p = personById(pid); if (!p) return null;
   const days = {};
   for (const [d, v] of Object.entries(st.days)) if (v[pid]) days[d] = v[pid];
-  return {app: 'dawai-dost', v: 2, kind: 'person', person: {name: p.name, relation: p.relation || '', meds: p.meds, times: p.times}, days};
+  return {app: 'dawai-dost', v: 2, kind: 'person', person: {name: p.name, relation: p.relation || '', meds: p.meds, times: p.times, stats: p.stats, control: p.control || []}, days};
 }
 /** Put a backed-up person into the person "targetPid" on this phone (their hospital link stays). */
 function restorePerson(targetPid, d) {
   const p = personById(targetPid);
   if (!p || !d || d.app !== 'dawai-dost' || !d.person) throw Object.assign(new Error(T('This is not a Dawai Dost backup.')), {code: 'bad_backup'});
   Object.assign(p, {name: String(d.person.name || p.name), relation: REL.some((r) => r[0] === d.person.relation) ? d.person.relation : (p.relation || ''),
-    meds: cleanMeds(d.person.meds), times: cleanTimes(d.person.times)});
+    meds: cleanMeds(d.person.meds), times: cleanTimes(d.person.times), stats: cleanStats(d.person.stats) || p.stats, control: cleanControl(d.person.control)});
   for (const [date, lg] of Object.entries(d.days || {})) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !lg || typeof lg !== 'object') continue;
     st.days[date] = st.days[date] || {};
@@ -825,38 +835,394 @@ $('#bkopen').addEventListener('change', async (ev) => {
   } catch (e) { status.textContent = e.message || String(e); say(status.textContent); }
 });
 
-/* ---------- voice for reading aloud: tell people when their language's voice is missing, help download it ---------- */
+/* ---------- badges: medicine streak, doses, healthy habits, conditions under control; share as a picture ---------- */
+// The log keeps only 31 days, so each person keeps a small running record in p.stats:
+// cur/best = medicine streak (days in a row with every medicine ticked), hcur/hbest = healthy-habit streak,
+// last = the last finished day already counted, old = doses ticked on days that were cleared from the log, seen = badges already shown.
+const addDays = (ds, n) => { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return dstr(d); };
+function isHabit(m) { return m.kind === 'habit'; }
+function dayDone(p, date, habits) {
+  const lg = (st.days[date] || {})[p.id];
+  let total = 0, done = 0;
+  for (const m of p.meds) { if (isHabit(m) !== habits) continue; for (const s of m.slots) { total++; if (lg && lg.taken && lg.taken[m.id + '|' + s]) done++; } }
+  return total ? done >= total : null; // null: nothing planned that day
+}
+function bdStats(p) {
+  const s = p.stats = Object.assign({cur: 0, best: 0, hcur: 0, hbest: 0, last: '', old: 0, seen: []}, p.stats || {});
+  const before = s.last, yday = addDays(today(), -1);
+  let d = s.last ? addDays(s.last, 1) : (Object.keys(st.days).filter((k) => st.days[k][p.id]).sort()[0] || today());
+  for (let n = 0; d <= yday && n < 400; n++) {
+    const a = dayDone(p, d, false), h = dayDone(p, d, true);
+    if (a !== null) { s.cur = a ? s.cur + 1 : 0; s.best = Math.max(s.best, s.cur); }
+    if (h !== null) { s.hcur = h ? s.hcur + 1 : 0; s.hbest = Math.max(s.hbest, s.hcur); }
+    s.last = d; d = addDays(d, 1);
+  }
+  const streak = s.cur + (dayDone(p, today(), false) ? 1 : 0), hstreak = s.hcur + (dayDone(p, today(), true) ? 1 : 0);
+  let doses = s.old;
+  for (const k of Object.keys(st.days)) { const lg = st.days[k][p.id]; if (lg && lg.taken) doses += Object.keys(lg.taken).length; }
+  return {streak, best: Math.max(s.best, streak), hstreak, hbest: Math.max(s.hbest, hstreak), doses, changed: s.last !== before};
+}
+const CTL = {bp: () => T('Blood pressure'), sugar: () => T('Blood sugar (diabetes)'), thyroid: () => T('Thyroid'), chol: () => T('Cholesterol'), asthma: () => T('Asthma'), weight: () => T('Weight')};
+const ctlName = (c) => (c.what === 'other' ? c.label : (CTL[c.what] || (() => c.label || ''))());
+const monthsSince = (ds) => { const a = new Date(ds + 'T12:00:00'), b = new Date(); return (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0); };
+const spanText = (m) => (m < 12 ? T('{n} months', {n: m}) : m < 24 ? T('1 year') : m % 12 === 0 ? T('{n} years', {n: m / 12}) : T('{n} years', {n: Math.floor(m / 12)}));
+// Every badge: kind, the number needed, a playful emoji, a title.
+const BADGES = [
+  ['streak', 3, '🐣', () => T('Hatched a habit')], ['streak', 7, '😎', () => T('One cool week')], ['streak', 14, '🐯', () => T('Tiger fortnight')],
+  ['streak', 30, '🦸', () => T('Medicine superhero')], ['streak', 60, '🥷', () => T('Never-miss ninja')], ['streak', 100, '💯', () => T('Century!')],
+  ['streak', 180, '🚀', () => T('Half-year rocket')], ['streak', 365, '👑', () => T('Royal year')],
+  ['doses', 50, '🎯', () => T('Bullseye 50')], ['doses', 200, '🐿️', () => T('Busy squirrel')], ['doses', 500, '🏆', () => T('Five hundred club')], ['doses', 1000, '🐘', () => T('Elephant memory')],
+  ['habit', 7, '🐢', () => T('Slow and steady')], ['habit', 21, '🌱', () => T('Habit sprouted')], ['habit', 30, '🧘', () => T('Zen month')], ['habit', 100, '🦚', () => T('Proud peacock')],
+  ['control', 6, '🛡️', () => T('Half a year in check')], ['control', 12, '🤠', () => T('Tamed for a year')], ['control', 24, '🦁', () => T('Two-year lion')],
+  ['control', 36, '🐉', () => T('Three-year dragon')], ['control', 60, '🏔️', () => T('Five-year mountain')], ['control', 120, '🌟', () => T('Ten-year legend')]
+];
+const bdDesc = (kind, n, what) => (kind === 'streak' ? T('{n} days in a row: every medicine taken', {n}) : kind === 'doses' ? T('{n} doses taken on time', {n})
+  : kind === 'habit' ? T('{n} days in a row of healthy habits', {n}) : T('{what} under control for {time}', {what, time: spanText(n)}));
+function bdList(p) {
+  const s = bdStats(p), out = [];
+  const have = {streak: s.best, doses: s.doses, habit: s.hbest};
+  for (const [kind, n, e, t] of BADGES) {
+    if (kind === 'control') continue;
+    if (kind === 'habit' && !p.meds.some(isHabit) && !s.hbest) continue;
+    out.push({id: kind + n, kind, n, e, title: t(), desc: bdDesc(kind, n), got: have[kind] >= n, left: n - have[kind]});
+  }
+  for (const c of p.control || []) {
+    const m = monthsSince(c.since), what = ctlName(c);
+    for (const [kind, n, e, t] of BADGES) if (kind === 'control') out.push({id: 'c' + c.id + n, kind, n, e, title: t(), desc: bdDesc(kind, n, what), got: m >= n, left: n - m, what});
+  }
+  return {s, list: out};
+}
+let bdCur = null, bdPhoto = null;
+function renderBadges() {
+  const p = P(), {s, list} = bdList(p);
+  if (s.changed) save('people');
+  // 🔥 at the top: the medicine streak of the person on screen
+  $('#streakchip').hidden = !p.meds.some((m) => !isHabit(m) && m.slots.length);
+  $('#streakn').textContent = s.streak;
+  $('#streakchip').setAttribute('aria-label', T('Medicine streak: {n} days in a row', {n: s.streak}));
+  const parts = [T('🔥 Medicine streak: {n} days in a row. Best: {best}.', {n: s.streak, best: s.best})];
+  if (p.meds.some(isHabit)) parts.push(T('🌱 Healthy habits: {n} days in a row.', {n: s.hstreak}));
+  parts.push(T('💊 {n} doses taken.', {n: s.doses}));
+  $('#bd-streak').textContent = parts.join(' ');
+  // earned badges, then the next one of each kind (greyed, with how much is left)
+  const got = list.filter((b) => b.got), next = [];
+  const seenKind = new Set();
+  for (const b of list) { const k = b.kind + (b.what || ''); if (!b.got && !seenKind.has(k)) { seenKind.add(k); next.push(b); } }
+  const unit = (b) => (b.kind === 'doses' ? T('{n} more doses', {n: b.left}) : b.kind === 'control' ? T('{n} more months', {n: b.left}) : T('{n} more days', {n: b.left}));
+  const fresh = got.filter((b) => !p.stats.seen.includes(b.id));
+  $('#bd-grid').innerHTML = got.map((b) => '<button type="button" class="badge' + (fresh.includes(b) ? ' new' : '') + '" data-bid="' + esc(b.id) + '"><i aria-hidden="true">' + b.e + '</i><b>' + esc(b.title) + '</b><small>' + esc(b.desc) + '</small><span class="shr">' + esc(T('Share')) + '</span></button>').join('') +
+    next.map((b) => '<div class="badge locked"><i aria-hidden="true">' + b.e + '</i><b>' + esc(b.title) + '</b><small>' + esc(b.desc) + '</small><span class="left">' + esc(unit(b)) + '</span></div>').join('') ||
+    '<p class="empty">' + esc(T('Add medicines and tick them each day to earn badges.')) + '</p>';
+  if (fresh.length) {
+    p.stats.seen = p.stats.seen.concat(fresh.map((b) => b.id)); save('people');
+    const b = fresh[fresh.length - 1];
+    say(T('New badge for {name}: {title}! {desc}.', {name: p.name, title: b.title, desc: b.desc}));
+  }
+  $('#bd-ctl-list').innerHTML = (p.control || []).map((c) => '<li><span>' + esc(ctlName(c)) + ' · ' + esc(T('since {date}', {date: dateText(new Date(c.since + 'T12:00:00'), {day: 'numeric', month: 'short', year: 'numeric'})})) + '</span><button type="button" class="del" data-ctl="' + esc(c.id) + '">' + esc(T('Remove')) + '</button></li>').join('');
+}
+renderHooks.push(renderBadges);
+$('#streakchip').addEventListener('click', () => {
+  showPage('today-page'); setTimeout(() => $('#badges').scrollIntoView({behavior: 'smooth', block: 'start'}), 150);
+  say($('#bd-streak').textContent);
+});
+$('#bd-what').addEventListener('change', () => { $('#bd-other').hidden = $('#bd-what').value !== 'other'; });
+$('#bd-add').addEventListener('click', () => {
+  const what = $('#bd-what').value, since = $('#bd-since').value, label = $('#bd-other').value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || since > today()) { say(T('Choose the date since when it is under control.')); $('#bd-since').focus(); return; }
+  if (what === 'other' && !label) { $('#bd-other').focus(); return; }
+  const p = P(); p.control = (p.control || []).concat({id: newId('c'), what, label: what === 'other' ? label : '', since});
+  $('#bd-since').value = ''; $('#bd-other').value = '';
+  save('people'); renderAll();
+  say(T('{what} added. Badges come every half year and year under control.', {what: ctlName(p.control[p.control.length - 1])}));
+});
+$('#bd-ctl-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ctl]'); if (!b) return;
+  const p = P(); p.control = (p.control || []).filter((c) => c.id !== b.dataset.ctl); save('people'); renderAll();
+});
+
+/* the share pictures: 1080 × 1080, drawn on this device. Two looks:
+   'streak' — a sunrise of warm orange, pink and gold with the 🔥 day count (share it every day);
+   'badge'  — fresh green with golden rays and the medal on a ribbon.
+   Both show the streak, the medals won, a cheerful line, and (if chosen) the person's photo in a gold frame. */
+const CHEERS = [
+  () => T('Every dose is a gift to your future self.'), () => T('Small steps every day, big health every year.'),
+  () => T('You are doing great. Keep going!'), () => T('Healthy today, happier tomorrow.'),
+  () => T('Consistency is your superpower.'), () => T('One day at a time. You have got this!')
+];
+const cheer = () => CHEERS[(new Date().getDate()) % CHEERS.length]();
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/), lines = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+function rays(ctx, cx, cy, n, color, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.translate(cx, cy);
+  for (let i = 0; i < n; i++) { ctx.rotate((Math.PI * 2) / n); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-70, -1100); ctx.lineTo(70, -1100); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+function sparkles(ctx, W, colors) {
+  for (let i = 0; i < 46; i++) {
+    const x = (i * 197 + 61) % W, y = (i * 331 + 23) % W, r = 4 + (i % 4) * 3;
+    if (x > 150 && x < W - 150 && y > 180 && y < W - 200) continue; // keep the middle clear
+    ctx.fillStyle = colors[i % colors.length]; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, rr = k % 2 ? r * 0.4 : r * 1.6; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function photoFrame(ctx, cx, cy, r) {
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  const sc = Math.max((2 * r) / bdPhoto.width, (2 * r) / bdPhoto.height), w = bdPhoto.width * sc, h = bdPhoto.height * sc;
+  ctx.drawImage(bdPhoto, cx - w / 2, cy - h / 2, w, h); ctx.restore();
+  const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, '#FFE38A'); g.addColorStop(0.5, '#E9A93B'); g.addColorStop(1, '#FFF1B8');
+  ctx.lineWidth = 26; ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r + 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 6; ctx.strokeStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(cx, cy, r + 28, 0, Math.PI * 2); ctx.stroke();
+}
+function medal(ctx, cx, cy, r, emoji, F) {
+  // ribbon tails
+  ctx.fillStyle = '#E4572E'; ctx.beginPath(); ctx.moveTo(cx - r * 0.75, cy - r * 0.2); ctx.lineTo(cx - r * 0.25, cy + r * 1.55); ctx.lineTo(cx - r * 0.05, cy + r * 1.2); ctx.lineTo(cx + r * 0.05, cy - r * 0.2); ctx.fill();
+  ctx.fillStyle = '#2E86AB'; ctx.beginPath(); ctx.moveTo(cx + r * 0.75, cy - r * 0.2); ctx.lineTo(cx + r * 0.25, cy + r * 1.55); ctx.lineTo(cx + r * 0.05, cy + r * 1.2); ctx.lineTo(cx - r * 0.05, cy - r * 0.2); ctx.fill();
+  const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r); g.addColorStop(0, '#FFF6C9'); g.addColorStop(0.55, '#F4C542'); g.addColorStop(1, '#C98A12');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = r * 0.07; ctx.strokeStyle = '#FFF3C4'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.84, 0, Math.PI * 2); ctx.stroke();
+  ctx.font = Math.round(r * 1.05) + 'px ' + F; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(emoji, cx, cy + r * 0.06);
+}
+function pill(ctx, cx, cy, text, bg, fg, F, size) {
+  ctx.font = 'bold ' + size + 'px ' + F; const w = ctx.measureText(text).width + size * 1.4, h = size * 1.7;
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, cx, cy + 2);
+}
+let shareMode = 'badge';
+function drawShare() {
+  const c = $('#bd-canvas'), ctx = c.getContext('2d'), W = 1080, cx = W / 2, F = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const p = P(), {s, list} = bdList(p), won = list.filter((b) => b.got);
+  const showName = $('#bd-showname').checked;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (shareMode === 'streak') {
+    const g = ctx.createLinearGradient(0, 0, 0, W); g.addColorStop(0, '#FF8A3D'); g.addColorStop(0.55, '#FF5E7E'); g.addColorStop(1, '#FFC24B');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, W);
+    rays(ctx, cx, bdPhoto ? 380 : 400, 18, '#FFFFFF', 0.10);
+    sparkles(ctx, W, ['#FFFFFF', '#FFF3B0', '#FFE0E9']);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 50px ' + F; ctx.fillText((showName ? p.name + ' · ' : '') + dateText(new Date(), {weekday: 'long', day: 'numeric', month: 'long'}), cx, 92);
+    if (bdPhoto) {
+      photoFrame(ctx, cx, 380, 190);
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(cx + 165, 545, 92, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '84px ' + F; ctx.fillText('🔥', cx + 165, 520); ctx.fillStyle = '#E8590C'; ctx.font = 'bold 54px ' + F; ctx.fillText(String(s.streak), cx + 165, 588);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 92px ' + F; ctx.fillText(T('{n} days in a row!', {n: s.streak}), cx, 690);
+    } else {
+      ctx.font = '220px ' + F; ctx.fillText('🔥', cx, 335);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 220px ' + F; ctx.fillText(String(s.streak), cx, 570);
+      ctx.font = 'bold 76px ' + F; ctx.fillText(T('days in a row!'), cx, 705);
+    }
+    ctx.font = '600 48px ' + F; ctx.fillStyle = '#FFFFFF';
+    let y = 790; for (const l of wrapText(ctx, (dayDone(p, today(), false) ? T('All medicines taken today.') + ' ' : '') + cheer(), W - 200).slice(0, 2)) { ctx.fillText(l, cx, y); y += 60; }
+    if (won.length) { ctx.font = '72px ' + F; ctx.fillText(won.slice(-6).map((b) => b.e).join(' '), cx, 935); }
+  } else {
+    const b = bdCur; if (!b) return;
+    const g = ctx.createLinearGradient(0, 0, W, W); g.addColorStop(0, '#0E9F8A'); g.addColorStop(0.6, '#1FBF8F'); g.addColorStop(1, '#8BD450');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, W);
+    rays(ctx, cx, 360, 20, '#FFE38A', 0.16);
+    sparkles(ctx, W, ['#FFE38A', '#FFFFFF', '#FFD1DC']);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 50px ' + F; ctx.fillText('🎉 ' + (showName ? p.name + ': ' : '') + T('New badge!') + ' 🎉', cx, 88);
+    if (bdPhoto) { photoFrame(ctx, cx, 360, 185); medal(ctx, cx + 170, 520, 82, b.e, F); }
+    else medal(ctx, cx, 340, 190, b.e, F);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 84px ' + F;
+    let y = 690; for (const l of wrapText(ctx, b.title, W - 200).slice(0, 2)) { ctx.fillText(l, cx, y); y += 92; }
+    ctx.font = '600 46px ' + F; for (const l of wrapText(ctx, b.desc, W - 220).slice(0, 2)) { ctx.fillText(l, cx, y); y += 56; }
+    ctx.font = 'italic 40px ' + F; ctx.fillStyle = '#FFFBEA'; ctx.fillText(cheer(), cx, Math.max(y + 14, 880));
+    if (s.streak > 0) pill(ctx, cx, 960, '🔥 ' + T('{n}-day streak', {n: s.streak}), '#FFFFFF', '#E8590C', F, 40);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = 'bold 34px ' + F; ctx.textAlign = 'right'; ctx.fillText('💊 Dawai Dost', W - 40, W - 34); ctx.textAlign = 'center';
+}
+function openShare(mode, id) {
+  if (mode === 'badge') { const b = bdList(P()).list.find((x) => x.id === id); if (!b || !b.got) return; bdCur = b; }
+  shareMode = mode;
+  $('#bd-share-title').textContent = mode === 'streak' ? T('Share today\'s streak') : T('Share this badge');
+  $('#bd-share').hidden = false; drawShare();
+  $('#bd-share').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+$('#bd-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-bid]'); if (b) openShare('badge', b.dataset.bid); });
+$('#bd-streakshare').addEventListener('click', () => openShare('streak'));
+$('#bd-close').addEventListener('click', () => { $('#bd-share').hidden = true; });
+$('#bd-showname').addEventListener('change', drawShare);
+function loadPhoto(ev) {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const img = new Image(); img.onload = () => { bdPhoto = img; $('#bd-nophoto').hidden = false; drawShare(); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(f);
+}
+$('#bd-photo').addEventListener('change', loadPhoto);
+$('#bd-photo2').addEventListener('change', loadPhoto);
+$('#bd-nophoto').addEventListener('click', () => { bdPhoto = null; $('#bd-nophoto').hidden = true; drawShare(); });
+$('#bd-go').addEventListener('click', async () => {
+  const s = bdStats(P()), b = bdCur;
+  const what = shareMode === 'streak' ? '🔥 ' + T('{n} days in a row: every medicine taken', {n: s.streak}) + '! ' + cheer()
+    : b.e + ' ' + T('{title}! {desc}.', {title: b.title, desc: b.desc}) + (s.streak ? ' 🔥 ' + T('{n}-day streak', {n: s.streak}) + '.' : '');
+  const text = what + ' ' + T('I keep track of my medicines with Dawai Dost.') + ' #DawaiDost https://epipulse.github.io/dawai-dost/';
+  const c = $('#bd-canvas'), name = shareMode === 'streak' ? 'dawai-dost-streak.png' : 'dawai-dost-badge.png', title = shareMode === 'streak' ? T('Share today\'s streak') : b.title;
+  try {
+    const FS = Platform.plugin && Platform.plugin('Filesystem'), Share = Platform.plugin && Platform.plugin('Share');
+    if (Platform.native && FS && Share) {
+      const r = await FS.writeFile({path: name, data: c.toDataURL('image/png').split(',')[1], directory: 'CACHE'});
+      await Share.share({title, text, files: [r.uri], dialogTitle: title});
+      return;
+    }
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    const file = new File([blob], name, {type: 'image/png'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], text, title}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    try { await navigator.clipboard.writeText(text); } catch (e) { /* ignore */ }
+    say(T('The picture is saved. The message is copied: paste it with the picture.'));
+  } catch (e) { if (!e || e.name !== 'AbortError') say(T('Could not share just now.')); }
+});
+
+/* ---------- Google Drive backup (js/gdrive.js): automatic daily copy in the person's own Drive ---------- */
+const GD = window.DDDrive;
+const gdOn = !!(GD && GD.configured && !(window.DDMode && window.DDMode.isStaff));
+const gdData = () => { const d = exportAll(); const body = JSON.stringify({app: d.app, v: d.v, people: d.people, days: d.days, voice: d.voice}); return {d, body}; };
+const gdEvery = () => Number(localStorage.getItem('dd-gd-every')) || 1; // days between automatic backups
+const gdDate = (t) => dateText(new Date(t), {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'});
+const gdErr = (e) => {
+  const m = String((e && e.message) || e);
+  if (m === 'needs_tap') return T('Google asks you to sign in again. Tap Back up now.');
+  if (/cancel|closed|popup|access_denied|12501|16/.test(m)) return T('Google sign-in was cancelled.');
+  if (m === 'offline' || /Failed to fetch|NetworkError|network/i.test(m)) return T('No internet. It will try again later.');
+  return T('Google Drive did not work just now ({error}).', {error: m});
+};
+function gdRender() {
+  if (!gdOn) return;
+  const on = GD.on;
+  $('#gd-box').hidden = false;
+  $('#gd-off-text').hidden = on; $('#gd-consent').hidden = on;
+  $('#gd-signin').hidden = on;
+  for (const id of ['#gd-now', '#gd-restore', '#gd-stop', '#gd-delete', '#gd-freq']) $(id).hidden = !on;
+  for (const b of $$('#gd-freq [data-every]')) b.setAttribute('aria-pressed', String(Number(b.dataset.every) === gdEvery()));
+  $('#gd-on-text').hidden = !on;
+  if (on) $('#gd-on-text').textContent = (GD.email ? T('Backing up to the Google Drive of {email}.', {email: GD.email}) : T('Backing up to your Google Drive.')) + ' ' +
+    (GD.lastAt ? T('Last backup: {date}.', {date: gdDate(GD.lastAt)}) : T('No backup yet.'));
+}
+// Automatic: when due (daily / weekly / monthly), and only if something changed (or a month passed anyway).
+// interactive = the person tapped (Google may ask again).
+async function gdBackup(interactive) {
+  if (!gdOn || !GD.on) return;
+  const {body} = gdData(), h = Bk.hash(body);
+  const since = Date.now() - GD.lastAt;
+  if (!interactive && (since < gdEvery() * 864e5 - 36e5 || (h === GD.lastHash && since < 30 * 864e5))) return;
+  await GD.backup(body, interactive);
+  GD.setHash(h);
+  gdRender();
+}
+const blankPhone = () => st.people.length === 1 && !st.people[0].meds.length && !Object.keys(st.days).some((k) => Object.values(st.days[k]).some((lg) => Object.keys(lg.taken || {}).length));
+async function gdRestore(interactive, ask) {
+  const r = await GD.restore(interactive);
+  if (!r) { $('#gd-status').textContent = T('There is no backup in this Google Drive yet.'); return false; }
+  const d = JSON.parse(r.text);
+  if (!d || d.app !== 'dawai-dost' || !Array.isArray(d.people) || !d.people.length) throw new Error(T('This is not a Dawai Dost backup.'));
+  if (ask && !confirm(T('Found a backup in Google Drive from {date} ({n} people). Put it on this phone? It replaces what is on this phone now.', {date: gdDate(r.at), n: d.people.length}))) return false;
+  applyLoaded({people: d.people, voice: d.voice, active: d.people[0].id}, {days: d.days});
+  save('people'); save('log'); renderAll();
+  GD.setHash(Bk.hash(gdData().body));
+  $('#gd-status').textContent = T('Backup restored.'); say(T('Backup restored.'));
+  return true;
+}
+if (gdOn) {
+  $('#gd-signin').addEventListener('click', async () => {
+    const s = $('#gd-status'); s.textContent = T('Opening Google sign-in…');
+    try {
+      const r = await GD.signIn();
+      gdRender(); s.textContent = '';
+      // New phone: a backup is already in this Drive and nothing is on the phone yet → offer it first.
+      if (r.found && blankPhone()) { if (await gdRestore(true, true)) return; }
+      else if (r.found && !confirm(T('This Google Drive already has a Dawai Dost backup from {date}. Replace it with what is on this phone?', {date: gdDate(r.found.at)}))) { s.textContent = T('Signed in. Tap Restore from Google Drive to get that backup, or Back up now to replace it.'); return; }
+      await gdBackup(true);
+      s.textContent = T('Backed up to Google Drive.'); say(s.textContent);
+    } catch (e) { s.textContent = gdErr(e); say(s.textContent); gdRender(); }
+  });
+  $('#gd-now').addEventListener('click', async () => {
+    const s = $('#gd-status'); s.textContent = T('Backing up…');
+    try { await gdBackup(true); s.textContent = T('Backed up to Google Drive.'); say(s.textContent); } catch (e) { s.textContent = gdErr(e); say(s.textContent); }
+  });
+  $('#gd-restore').addEventListener('click', async () => {
+    try { await gdRestore(true, true); } catch (e) { $('#gd-status').textContent = gdErr(e); say($('#gd-status').textContent); }
+  });
+  $('#gd-stop').addEventListener('click', async () => {
+    if (!confirm(T('Stop backing up to Google Drive and sign out? The backup already in your Drive stays there until you delete it.'))) return;
+    await GD.signOut(); gdRender(); $('#gd-status').textContent = T('Stopped. Signed out of Google.');
+  });
+  $('#gd-delete').addEventListener('click', async () => {
+    if (!confirm(T('Delete the Dawai Dost backup from your Google Drive? Your lists on this phone stay.'))) return;
+    const s = $('#gd-status');
+    try { const had = await GD.remove(true); await GD.signOut(); gdRender(); s.textContent = had ? T('Deleted from Google Drive and signed out.') : T('There was no backup in Google Drive. Signed out.'); say(s.textContent); }
+    catch (e) { s.textContent = gdErr(e); say(s.textContent); }
+  });
+  $('#gd-freq').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-every]'); if (!b) return;
+    localStorage.setItem('dd-gd-every', b.dataset.every); gdRender();
+    say(b.dataset.every === '1' ? T('Backing up every day.') : b.dataset.every === '7' ? T('Backing up every week.') : T('Backing up every month.'));
+  });
+  gdRender();
+  // Automatic: a while after opening, and whenever the app goes to the background. Quiet if it can't (no internet, needs a tap).
+  setTimeout(() => gdBackup(false).catch(() => {}), 15000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) gdBackup(false).catch(() => {}); });
+}
+
+/* ---------- voice settings: language of the voice, female / male, which voice, speed; help download a missing voice ---------- */
 const VLANG = Platform.voiceLang || {code: 'en'};
-const VNAME = (window.DDI18N && window.DDI18N.lang && window.DDI18N.lang.name) || 'English';
-const VALT = (() => { const a = VLANG.alt && (window.DDI18N.LANGS || []).find((l) => l.voice === VLANG.alt); return a ? a.name : 'English'; })();
+const LANGS_ALL = (window.DDI18N && window.DDI18N.LANGS) || [{code: 'en', name: 'English', en: 'English', voice: 'en-IN'}];
+const langNameOf = (tag) => { const l = LANGS_ALL.find((x) => x.voice === tag) || LANGS_ALL.find((x) => String(x.voice).split('-')[0] === String(tag).split('-')[0]); return l ? l.name : tag; };
+function fillVoiceLangs() {
+  const p = Platform.voicePrefs(), sel = $('#vc-lang');
+  const seen = new Set(), opts = ['<option value="">' + esc(T('Same as the app ({language})', {language: langNameOf(VLANG.voice || 'en-IN')})) + '</option>'];
+  for (const l of LANGS_ALL) { if (!l.voice || seen.has(l.voice)) continue; seen.add(l.voice); opts.push('<option value="' + esc(l.voice) + '" lang="' + esc(l.code) + '">' + esc(l.name + (l.en && l.en !== l.name ? ' · ' + l.en : '')) + '</option>'); }
+  sel.innerHTML = opts.join(''); sel.value = p.lang || '';
+}
+async function fillVoices() {
+  const p = Platform.voicePrefs(), tag = Platform.voiceLangTag(), list = await Platform.listVoices(tag);
+  const g = (v) => (v.gender === 'female' ? ' · ' + T('female') : v.gender === 'male' ? ' · ' + T('male') : '');
+  const net = (v) => (v.local ? '' : ' · ' + T('needs internet'));
+  const label = (v, i) => (Platform.native ? T('Voice {n}', {n: i + 1}) : v.name) + g(v) + net(v);
+  $('#vc-voice').innerHTML = '<option value="">' + esc(T('Automatic')) + '</option>' + list.map((v, i) => '<option value="' + esc(v.id) + '">' + esc(label(v, i)) + '</option>').join('');
+  $('#vc-voice').value = (p.voice && (p.lang || VLANG.voice) === tag && list.some((v) => v.id === p.voice)) ? p.voice : '';
+  $('#vc-voice').disabled = !list.length;
+  // Female / male only works by pitch when no voice in the list is marked.
+  $('#vc-gnote').hidden = !(p.gender && !list.some((v) => v.gender === p.gender));
+  for (const b of $$('#vc-gender [data-g]')) b.setAttribute('aria-pressed', String(b.dataset.g === (p.gender || '')));
+  for (const b of $$('#vc-rate [data-r]')) b.setAttribute('aria-pressed', String(Number(b.dataset.r) === Number(p.rate)));
+}
 async function showVoice(open) {
-  const r = await Platform.voiceStatus();
+  const r = await Platform.voiceStatus(), name = langNameOf(r.tag), other = r.alt ? langNameOf(r.alt) : 'English';
   $('#voicehint').textContent = r.have === 'own' ? T('Ready') : T('Not on this device');
   const skip = localStorage.getItem('dd-voice-skip-' + VLANG.code);
   if (!open && (r.have === 'own' || skip)) return r;
   const text = $('#vc-text'), steps = $('#vc-steps'), get = $('#vc-get');
   const li = (a) => a.map((x) => '<li>' + esc(x) + '</li>').join('');
-  if (r.have === 'own') text.textContent = T('Reading aloud in {language} is ready.', {language: VNAME});
-  else if (r.have === 'alt') text.textContent = T('This device has no {language} voice, so reading aloud uses the {other} voice.', {language: VNAME, other: VALT});
-  else text.textContent = T('This device does not have the {language} voice yet, so reading aloud is in English.', {language: VNAME});
+  if (r.have === 'own') text.textContent = T('Reading aloud in {language} is ready.', {language: name});
+  else if (r.have === 'alt') text.textContent = T('This device has no {language} voice, so reading aloud uses the {other} voice.', {language: name, other});
+  else text.textContent = T('This device does not have the {language} voice yet, so reading aloud is in English.', {language: name});
   get.hidden = r.have === 'own' || !r.canInstall;
   let st = [];
   if (r.have !== 'own') {
-    if (r.where === 'android') st = [T('Tap Download the voice.'), T('Find {language} in the list and tap the download arrow. Only this one language is downloaded.', {language: VNAME}), T('Come back here and tap Check again.')].concat(r.google ? [] : [T('If {language} is not in the list: in phone Settings, search Text-to-speech and choose Speech Services by Google as the engine. Then try again.', {language: VNAME})]);
-    else if (r.where === 'web-android') st = [T('Open phone Settings and search Text-to-speech.'), T('Choose Speech Services by Google, tap its settings, then Install voice data.'), T('Find {language} and tap the download arrow. Then come back and tap Check again.', {language: VNAME})];
-    else if (r.where === 'windows') st = (r.edge ? [] : [T('Open this website in Microsoft Edge: it has free voices for most Indian languages.')]).concat([T('Or: Windows Settings, then Time and language, then Speech, then Add voices. Add {language}.', {language: VNAME}), T('Close and reopen the app, then tap Check again.')]);
-    else st = [T('Add the {language} voice in your device settings, then tap Check again.', {language: VNAME})];
+    if (r.where === 'android') st = [T('Tap Download the voice.'), T('Find {language} in the list and tap the download arrow. Only this one language is downloaded.', {language: name}), T('Come back here and tap Check again.')].concat(r.google ? [] : [T('If {language} is not in the list: in phone Settings, search Text-to-speech and choose Speech Services by Google as the engine. Then try again.', {language: name})]);
+    else if (r.where === 'web-android') st = [T('Open phone Settings and search Text-to-speech.'), T('Choose Speech Services by Google, tap its settings, then Install voice data.'), T('Find {language} and tap the download arrow. Then come back and tap Check again.', {language: name})];
+    else if (r.where === 'windows') st = (r.edge ? [] : [T('Open this website in Microsoft Edge: it has free voices for most Indian languages.')]).concat([T('Or: Windows Settings, then Time and language, then Speech, then Add voices. Add {language}.', {language: name}), T('Close and reopen the app, then tap Check again.')]);
+    else st = [T('Add the {language} voice in your device settings, then tap Check again.', {language: name})];
   }
   steps.innerHTML = li(st); steps.hidden = !st.length;
+  fillVoiceLangs(); await fillVoices();
   $('#voicecard').hidden = false;
   if (open) $('#voicecard').scrollIntoView({behavior: 'smooth', block: 'start'});
   return r;
 }
+const VSAMPLE = () => T('Hello! This is how I will read your medicines aloud.');
 $('#voicebtn').addEventListener('click', () => { closeMenu(); showVoice(true); });
 $('#vc-get').addEventListener('click', async () => { if (!(await Platform.installVoice())) say(T('Could not open the voice download screen.')); });
-$('#vc-check').addEventListener('click', async () => { const r = await showVoice(true); say(r.have === 'own' ? T('Reading aloud in {language} is ready.', {language: VNAME}) : $('#vc-text').textContent); });
-$('#vc-test').addEventListener('click', () => Platform.speak(T('Hello! This is how I will read your medicines aloud.')));
+$('#vc-check').addEventListener('click', async () => { const r = await showVoice(true); say(r.have === 'own' ? T('Reading aloud in {language} is ready.', {language: langNameOf(r.tag)}) : $('#vc-text').textContent); });
+$('#vc-test').addEventListener('click', () => Platform.speak(VSAMPLE()));
 $('#vc-later').addEventListener('click', () => { $('#voicecard').hidden = true; localStorage.setItem('dd-voice-skip-' + VLANG.code, '1'); });
+$('#vc-lang').addEventListener('change', async () => { Platform.setVoicePrefs({lang: $('#vc-lang').value, voice: ''}); await showVoice(true); Platform.speak(VSAMPLE()); });
+$('#vc-voice').addEventListener('change', () => { Platform.setVoicePrefs({voice: $('#vc-voice').value}); Platform.speak(VSAMPLE()); });
+$('#vc-gender').addEventListener('click', async (e) => { const b = e.target.closest('[data-g]'); if (!b) return; Platform.setVoicePrefs({gender: b.dataset.g, voice: ''}); await fillVoices(); Platform.speak(VSAMPLE()); });
+$('#vc-rate').addEventListener('click', async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; Platform.setVoicePrefs({rate: Number(b.dataset.r)}); await fillVoices(); Platform.speak(VSAMPLE()); });
 // When a language is chosen the page reloads; check that language's voice once (not before the language is picked).
 if (window.DDI18N && window.DDI18N.chosen && window.DDI18N.chosen()) setTimeout(() => showVoice(false).catch(() => {}), 1200);
 // Coming back from the download screen: check again by itself.
@@ -905,10 +1271,12 @@ showPage(location.hash.slice(1), true);
 
 /* ---------- start ---------- */
 const cleanMeds = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.id && x.name && Array.isArray(x.slots)).map((x) => ({...x, slots: [...x.slots]}));
+const cleanStats = (x) => (x && typeof x === 'object' ? {cur: +x.cur || 0, best: +x.best || 0, hcur: +x.hcur || 0, hbest: +x.hbest || 0, last: /^\d{4}-\d{2}-\d{2}$/.test(x.last || '') ? x.last : '', old: +x.old || 0, seen: Array.isArray(x.seen) ? x.seen.map(String).slice(0, 500) : []} : undefined);
+const cleanControl = (a) => (Array.isArray(a) ? a.filter((c) => c && c.id && /^\d{4}-\d{2}-\d{2}$/.test(c.since || '')).map((c) => ({id: String(c.id), what: String(c.what || 'other'), label: String(c.label || '').slice(0, 40), since: c.since})).slice(0, 20) : []);
 const cleanTimes = (t) => { const o = {...DEF_TIMES}; if (t && typeof t === 'object') for (const k of Object.keys(DEF_TIMES)) if (/^\d{2}:\d{2}$/.test(t[k] || '')) o[k] = t[k]; return o; };
 function applyLoaded(pp, dl) {
   if (pp) {
-    const ppl = (Array.isArray(pp.people) ? pp.people : []).filter((x) => x && x.id && x.name).map((x) => ({id: String(x.id), name: String(x.name), relation: REL.some((r) => r[0] === x.relation) ? x.relation : '', meds: cleanMeds(x.meds), times: cleanTimes(x.times)}));
+    const ppl = (Array.isArray(pp.people) ? pp.people : []).filter((x) => x && x.id && x.name).map((x) => ({id: String(x.id), name: String(x.name), relation: REL.some((r) => r[0] === x.relation) ? x.relation : '', meds: cleanMeds(x.meds), times: cleanTimes(x.times), stats: cleanStats(x.stats), control: cleanControl(x.control)}));
     if (ppl.length) { st.people = ppl; st.active = ppl.some((x) => x.id === pp.active) ? pp.active : ppl[0].id; }
     st.voice = pp.voice !== false;
   }
