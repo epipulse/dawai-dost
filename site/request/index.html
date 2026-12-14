@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F5E5A">
+<title>Request Dawai Dost Care access</title>
+<meta name="description" content="Hospitals, clinics and pharmacies: request sign-in access to Dawai Dost Care.">
+<link rel="icon" href="../app/icons/icon-192.png">
+<link rel="stylesheet" href="../app/vendor/mukta/mukta.css">
+<link rel="stylesheet" href="../app/css/app.css">
+<style>
+  a.btn{text-decoration:none}
+  form.grid{display:grid;gap:10px}
+  @media (min-width:560px){form.grid.two{grid-template-columns:1fr 1fr}form.grid.two .full{grid-column:1/-1}}
+  .howto{padding-left:22px;margin:0}
+  .howto li{margin:4px 0}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><b>Dawai Dost Care</b><span>Request access for your hospital, clinic or pharmacy</span></div></header>
+<main class="wrap">
+  <p class="aistatus" id="test" hidden>TEST MODE: storage in this browser only, not the real service.</p>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="howto note">
+      <li>Sign in with the <b>Google account you will use in the Care app</b>. This email becomes your sign-in.</li>
+      <li>Fill in your organisation's details and send the request.</li>
+      <li>The Dawai Dost team checks it (we may call you) and approves it. You become your organisation's <b>manager</b>.</li>
+      <li>Install the Care app (<a href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare.apk">Android</a> or <a href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare-Setup.exe">Windows</a>), sign in with the same Google account, and add your own doctors, nurses and pharmacists in <b>Team</b>.</li>
+    </ol>
+    <p class="note">Come back to this page any time to see if your request is approved.</p>
+  </section>
+
+  <section class="card" id="signin">
+    <button class="btn" type="button" id="go">Sign in with Google</button>
+    <p class="aistatus" id="msg" role="status" hidden></p>
+  </section>
+
+  <section class="card" id="panel" hidden>
+    <div class="hrow"><span class="sub" id="who"></span><button class="btn ghost small" type="button" id="out">Sign out</button></div>
+    <p class="aistatus" id="state" role="status" hidden></p>
+    <form class="grid two" id="reqform" hidden>
+      <div class="full"><label class="sub" for="rq-org">Name of the hospital, clinic or pharmacy</label><input type="text" id="rq-org" required maxlength="120"></div>
+      <div><label class="sub" for="rq-type">Type</label><select id="rq-type"><option value="hospital">Hospital</option><option value="clinic">Clinic</option><option value="pharmacy">Pharmacy</option></select></div>
+      <div><label class="sub" for="rq-city">City</label><input type="text" id="rq-city" maxlength="60"></div>
+      <div><label class="sub" for="rq-name">Your name and role</label><input type="text" id="rq-name" required maxlength="80" placeholder="Dr. Meena, Medical Officer"></div>
+      <div><label class="sub" for="rq-phone">Phone, so we can check</label><input type="tel" id="rq-phone" required maxlength="20" placeholder="98xxxxxxxx"></div>
+      <div class="full"><label class="sub" for="rq-note">Anything else (optional)</label><textarea id="rq-note" rows="2" maxlength="300" placeholder="For example: registration number, address, how many staff"></textarea></div>
+      <div class="full"><label class="note"><input type="checkbox" id="rq-ok" required> I work at this organisation and may ask for access for it. I have read the <a href="../privacy/">privacy notice</a>.</label></div>
+      <div class="full"><button class="btn" type="submit" id="send">Send request</button></div>
+    </form>
+    <div class="row2" id="acts" hidden><button class="btn ghost small" type="button" id="again">Check again</button><button class="btn ghost small" type="button" id="cancel">Cancel my request</button></div>
+    <p class="note" id="dl" hidden><a class="btn" href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare.apk">Care app for Android</a> <a class="btn" href="https://github.com/epipulse/dawai-dost/releases/latest/download/DawaiDostCare-Setup.exe">Care app for Windows</a></p>
+  </section>
+
+  <p class="note"><a href="../">← Back to Dawai Dost</a></p>
+</main>
+
+<script src="../app/js/firebase-config.js"></script>
+<script src="../app/vendor/firebase/firebase-app-compat.js"></script>
+<script src="../app/vendor/firebase/firebase-auth-compat.js"></script>
+<script src="../app/vendor/firebase/firebase-firestore-compat.js"></script>
+<script src="../app/js/cloud.js"></script>
+<script>
+(function () {
+  'use strict';
+  var Cloud = window.DDCloud;
+  var $ = function (s) { return document.querySelector(s); };
+  function say(el, t, bad) { el.hidden = !t; el.textContent = t || ''; el.classList.toggle('bad', !!bad); }
+  var ms = function (t) { return t ? (t.toMillis ? t.toMillis() : (t.seconds ? t.seconds * 1000 : +t)) : 0; };
+  var day = function (t) { var m = ms(t); return m ? new Date(m).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'}) : ''; };
+  $('#test').hidden = !Cloud.isTestMode;
+  if (!Cloud.available) { $('#go').hidden = true; say($('#msg'), 'Requests are not open yet. Please try again later.', true); return; }
+
+  var email = '';
+  var path = function () { return 'orgRequests/' + email; };
+
+  async function show() {
+    var member = await Cloud.get('members/' + email).catch(function () { return null; });
+    var q = await Cloud.get(path()).catch(function () { return null; });
+    $('#reqform').hidden = true; $('#acts').hidden = true; $('#dl').hidden = true; $('#cancel').hidden = false;
+    if (member || (q && q.status === 'approved')) {
+      say($('#state'), 'Approved! ' + email + ' can now sign in to Dawai Dost Care' + (q && q.org ? ' as the manager of ' + q.org : '') + '. Install the app and sign in with this Google account.');
+      $('#dl').hidden = false;
+    } else if (q && q.status === 'pending') {
+      say($('#state'), 'Request sent for ' + q.org + ' on ' + day(q.at) + '. The Dawai Dost team will check it and may call you on ' + (q.phone || 'your phone') + '. Come back to this page to see when it is approved.');
+      $('#acts').hidden = false;
+    } else if (q && q.status === 'rejected') {
+      say($('#state'), 'Your request for ' + q.org + ' was not approved. You can send a new request with more details (for example a registration number).', true);
+      $('#reqform').hidden = false;
+    } else {
+      say($('#state'), '');
+      $('#reqform').hidden = false;
+    }
+  }
+
+  async function start() {
+    await Cloud.init();
+    var u = Cloud.auth.user();
+    if (!u || u.isAnonymous || !u.email) { $('#signin').hidden = false; $('#panel').hidden = true; return; }
+    email = String(u.email).toLowerCase();
+    $('#who').textContent = 'Signed in as ' + email;
+    $('#signin').hidden = true; $('#panel').hidden = false;
+    await show();
+  }
+
+  $('#go').addEventListener('click', function () {
+    Cloud.init().then(function () { return Cloud.auth.googlePopup(); }).then(start).catch(function (e) { say($('#msg'), 'Could not sign in: ' + e.message, true); });
+  });
+  $('#out').addEventListener('click', function () { Cloud.auth.signOut().then(start); });
+  $('#again').addEventListener('click', function () { show(); });
+
+  $('#reqform').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var clip = function (id, n) { return $(id).value.trim().slice(0, n); };
+    var d = {org: clip('#rq-org', 120), type: $('#rq-type').value, city: clip('#rq-city', 60), name: clip('#rq-name', 80),
+      phone: clip('#rq-phone', 20), note: clip('#rq-note', 300), status: 'pending', at: Cloud.now()};
+    if (!d.org || !d.name) return;
+    $('#send').disabled = true;
+    try {
+      var old = await Cloud.get(path()).catch(function () { return null; });
+      if (old) await Cloud.del(path());
+      await Cloud.set(path(), d);
+      await show();
+    } catch (e) { say($('#state'), 'Could not send the request: ' + e.message, true); }
+    $('#send').disabled = false;
+  });
+
+  $('#cancel').addEventListener('click', async function () {
+    if (!confirm('Cancel your request?')) return;
+    try { await Cloud.del(path()); await show(); } catch (e) { say($('#state'), 'Could not cancel: ' + e.message, true); }
+  });
+
+  start().catch(function (e) { say($('#msg'), e.message, true); });
+})();
+</script>
+</body>
+</html>

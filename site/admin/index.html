@@ -51,6 +51,13 @@
     <p class="note" id="pstatus" role="status"></p>
   </section>
 
+  <section class="card" id="req-card" hidden>
+    <h2>Access requests <span class="sub" id="reqn"></span></h2>
+    <p class="sub">Hospitals, clinics and pharmacies ask for Care access on the website (epipulse.github.io/dawai-dost/request/, after signing in with Google). Check who they are before approving: call the phone number or check the email. Approving makes the person the organisation's manager.</p>
+    <div id="reqs" style="display:flex;flex-direction:column;gap:12px"></div>
+    <details id="reqold"><summary class="sub">Earlier decisions</summary><div id="reqs-old" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
+  </section>
+
   <section class="card" id="orgs-card" hidden>
     <h2>Organisations</h2>
     <p class="sub">Add one or more managers for each. Managers then add their own staff in the Care app. Everyone in an organisation receives its patients' messages on their own device.</p>
@@ -85,7 +92,35 @@
   $('#test').hidden = !Cloud.isTestMode;
   if (!Cloud.available) { $('#go').hidden = true; say($('#msg'), 'Firebase is not set up yet: fill in www/js/firebase-config.js (see LAUNCH.md).', true); return; }
 
-  var orgs = [], members = [];
+  var orgs = [], members = [], reqs = [];
+  var TYPES = {hospital: 'Hospital', clinic: 'Clinic', pharmacy: 'Pharmacy'};
+  var when = function (t) { var ms = t && (t.toMillis ? t.toMillis() : (t.seconds ? t.seconds * 1000 : t)); return ms ? new Date(ms).toLocaleString('en-IN', {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'}) : ''; };
+  var msOf = function (t) { return t ? (t.toMillis ? t.toMillis() : (t.seconds ? t.seconds * 1000 : +t)) : 0; };
+
+  function renderReqs() {
+    var open = reqs.filter(function (r) { return r.status === 'pending'; }).sort(function (a, b) { return msOf(a.at) - msOf(b.at); });
+    var done = reqs.filter(function (r) { return r.status !== 'pending'; }).sort(function (a, b) { return msOf(b.decidedAt || b.at) - msOf(a.decidedAt || a.at); });
+    $('#reqn').textContent = open.length ? '(' + open.length + ' waiting)' : '';
+    var orgOpts = orgs.map(function (o) { return '<option value="' + esc(o.id) + '">Add to: ' + esc(o.name) + (o.city ? ', ' + esc(o.city) : '') + '</option>'; }).join('');
+    $('#reqs').innerHTML = open.length ? open.map(function (r) {
+      var taken = members.find(function (m) { return m.email === r.email; });
+      return '<div class="org" data-req="' + esc(r.email) + '">' +
+        '<div class="hrow"><h3>' + esc(r.org) + '</h3><small class="sub">' + esc(when(r.at)) + '</small></div>' +
+        '<span class="sub">' + esc([TYPES[r.type] || r.type, r.city].filter(Boolean).join(' · ')) + '</span>' +
+        '<div class="mgr"><span><b>' + esc(r.name) + '</b><br><small class="sub">' + esc(r.email) + (r.phone ? ' · ' + esc(r.phone) : '') + '</small>' +
+        (r.note ? '<br><small>' + esc(r.note) + '</small>' : '') + '</span></div>' +
+        (taken ? '<p class="note bad">This email is already a member. Reject the request or remove the member first.</p>' : '') +
+        '<div class="grid two"><div class="full"><label class="sub">Approve as</label><select data-f="org"><option value="">New organisation: ' + esc(r.org) + '</option>' + orgOpts + '</select></div></div>' +
+        '<div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn small" type="button" data-act="approve"' + (taken ? ' disabled' : '') + '>Approve</button>' +
+        '<button class="btn ghost small" type="button" data-act="reject">Reject</button></div></div>';
+    }).join('') : '<p class="sub">No requests waiting.</p>';
+    $('#reqold').hidden = !done.length;
+    $('#reqs-old').innerHTML = done.map(function (r) {
+      return '<div class="mgr" data-req="' + esc(r.email) + '"><span><b>' + esc(r.org) + '</b> · ' + esc(r.name) + '<br><small class="sub">' + esc(r.email) + ' · ' +
+        (r.status === 'approved' ? 'Approved' : 'Rejected') + ' ' + esc(when(r.decidedAt)) + '</small></span>' +
+        '<span class="acts"><button class="btn ghost small" type="button" data-act="forget">Delete</button></span></div>';
+    }).join('');
+  }
 
   function invite(org, m) {
     var subject = 'Dawai Dost Care: your access for ' + org.name;
@@ -131,12 +166,15 @@
     orgs = (await Cloud.list('orgs')).map(function (d) { return Object.assign({id: d.id}, d.data); }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     members = (await Cloud.list('members')).map(function (d) { return Object.assign({email: d.id}, d.data); });
     render();
+    // Requests load on their own, so the page still works if the request rules are not deployed yet.
+    try { reqs = (await Cloud.list('orgRequests')).map(function (d) { return Object.assign({email: d.id}, d.data); }); $('#req-card').hidden = false; renderReqs(); }
+    catch (e) { $('#req-card').hidden = true; }
   }
 
   async function start() {
     await Cloud.init();
     var u = Cloud.auth.user();
-    if (!u || u.isAnonymous) { $('#signin').hidden = false; $('#panel').hidden = true; $('#orgs-card').hidden = true; return; }
+    if (!u || u.isAnonymous) { $('#signin').hidden = false; $('#panel').hidden = true; $('#orgs-card').hidden = true; $('#req-card').hidden = true; return; }
     try { await load(); } catch (e) {
       say($('#msg'), u.email + ' is not the admin account. (Only the ADMIN_EMAIL set in GitHub can use this page.)', true);
       $('#signin').hidden = false; return;
@@ -192,6 +230,40 @@
       await load();
     } catch (e) { say($('#pstatus'), 'Could not change it: ' + e.message, true); }
   });
+
+  $('#reqs').addEventListener('click', reqClick);
+  $('#reqs-old').addEventListener('click', reqClick);
+  async function reqClick(ev) {
+    var b = ev.target.closest('button[data-act]'); if (!b) return;
+    var box = b.closest('[data-req]'), email = box.dataset.req, r = reqs.find(function (x) { return x.email === email; });
+    if (!r) return;
+    var me = Cloud.auth.user().email;
+    b.disabled = true;
+    try {
+      if (b.dataset.act === 'approve') {
+        var pick = box.querySelector('[data-f="org"]').value, orgId = pick, org = orgs.find(function (o) { return o.id === pick; });
+        if (members.find(function (m) { return m.email === email; })) throw new Error('This email is already a member.');
+        if (!confirm('Approve ' + r.name + ' (' + email + ') as manager of ' + (org ? org.name : 'a new organisation "' + r.org + '"') + '?')) { b.disabled = false; return; }
+        if (!org) {
+          org = {name: r.org, type: r.type || 'hospital', city: r.city || '', active: true, createdAt: Cloud.now(), createdBy: me};
+          orgId = await Cloud.add('orgs', org);
+          org.id = orgId;
+        }
+        await Cloud.set('members/' + email, {orgId: orgId, role: 'manager', name: r.name, active: true, addedBy: me, at: Cloud.now()});
+        await Cloud.set('orgRequests/' + email, {status: 'approved', orgId: orgId, decidedAt: Cloud.now()}, true);
+        await load();
+        say($('#pstatus'), 'Approved. ' + r.name + ' is now the manager of ' + org.name + '. Send them the app links with "Email (Gmail)", "Email app" or "WhatsApp" next to their name under Organisations.');
+        var o2 = document.querySelector('[data-org="' + orgId + '"]'); if (o2) o2.scrollIntoView({behavior: 'smooth', block: 'center'});
+      } else if (b.dataset.act === 'reject') {
+        if (!confirm('Reject the request from ' + r.org + ' (' + email + ')? They can send a new one.')) { b.disabled = false; return; }
+        await Cloud.set('orgRequests/' + email, {status: 'rejected', decidedAt: Cloud.now()}, true);
+        await load();
+      } else if (b.dataset.act === 'forget') {
+        await Cloud.del('orgRequests/' + email);
+        await load();
+      }
+    } catch (e) { b.disabled = false; say($('#pstatus'), 'Could not change it: ' + e.message, true); }
+  }
 
   start().catch(function (e) { say($('#msg'), e.message, true); });
 })();
