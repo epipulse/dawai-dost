@@ -243,3 +243,4 @@ body.sheet-open main.wrap > *:not(.sheet-on){display:none !important}
 .medrow label.sub{display:flex;flex-direction:column;gap:2px}
 .inmsg h4{margin:6px 0 0;font-size:16px}.rxi .warn{color:var(--red);font-weight:600}
 .pill.bad{background:var(--red);color:#fff}.pill.warn{background:#F2B33D;color:#1d1d1d}
+#pedit > :not(summary){margin-top:10px}

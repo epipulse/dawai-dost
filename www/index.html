@@ -319,6 +319,11 @@
     <select id="newrel" class="relsel" style="flex:1 1 200px"></select>
     <button class="btn small" type="submit">Add person</button>
   </form>
+  <details class="sep" id="pedit"><summary><b>✏️ Edit or remove <span class="pname">this person</span></b></summary>
+    <div class="row2"><label class="sub" for="pname" style="flex:1 1 100%">Change this person's name</label><input type="text" id="pname" style="flex:1 1 200px"><button class="btn ghost small" type="button" id="savename">Save name</button></div>
+    <div class="row2"><label class="sub" for="prel" style="flex:1 1 100%">Relation in the family tree</label><select id="prel" class="relsel" style="flex:1 1 200px"></select></div>
+    <button class="btn ghost small" type="button" id="delperson" style="color:var(--red);border-color:var(--red)">Remove this person</button>
+  </details>
   <div id="demo" class="row2" hidden><button class="btn ghost small" type="button" id="loaddemo">Load demo family (Kamla ji and Ramesh ji)</button></div>
 </section>
 <section class="card" id="clinic">
@@ -398,11 +403,6 @@
     <button class="btn ghost small" type="button" id="testrem">Test a reminder now</button>
     <p class="note" id="remnote">Reminders pop up and speak while this app is open, for every person on the list.</p>
   </fieldset>
-  <div class="sep">
-    <div class="row2"><label class="sub" for="pname" style="flex:1 1 100%">Change this person's name</label><input type="text" id="pname" style="flex:1 1 200px"><button class="btn ghost small" type="button" id="savename">Save name</button></div>
-    <div class="row2"><label class="sub" for="prel" style="flex:1 1 100%">Relation in the family tree</label><select id="prel" class="relsel" style="flex:1 1 200px"></select></div>
-    <button class="btn ghost small" type="button" id="delperson" style="color:var(--red);border-color:var(--red)">Remove this person</button>
-  </div>
 </section>
 <div class="pnav"><button type="button" class="btn ghost" data-go="person"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> Back</button><button type="button" class="btn" data-go="today-page">Next: Today <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
 </div>
